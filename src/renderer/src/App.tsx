@@ -20,6 +20,7 @@ import { SettingsView } from '@/views/Settings'
 import { ProfileView } from '@/views/Profile'
 import { DiscoverView } from '@/views/Discover'
 import { WorkshopView } from '@/views/Workshop'
+import { TrackerView } from '@/views/Tracker'
 
 type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
 
@@ -100,14 +101,21 @@ export function App() {
         </div>
       </aside>
 
-      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none">
-        <div className={cn('mx-auto px-8 py-10', view === 'workshop' ? 'max-w-7xl' : 'max-w-5xl')}>
+      <main id="main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus-visible:outline-none">
+        <div
+          className={cn(
+            'mx-auto px-8 py-10',
+            view === 'tracker' ? 'max-w-none' : view === 'workshop' ? 'max-w-7xl' : 'max-w-5xl'
+          )}
+        >
           {view === 'settings' ? (
             <SettingsView />
           ) : view === 'profile' ? (
             <ProfileView />
           ) : view === 'discover' ? (
             <DiscoverView onNavigate={go} onWriteLetter={(id) => go('workshop', id)} />
+          ) : view === 'tracker' ? (
+            <TrackerView onNavigate={go} onWriteLetter={(id) => go('workshop', id)} />
           ) : view === 'workshop' ? (
             <WorkshopView key={letterFor ?? 'none'} initialOpportunityId={letterFor} onNavigate={go} />
           ) : (

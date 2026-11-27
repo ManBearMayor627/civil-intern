@@ -38,7 +38,8 @@ const api: CivilInternApi = {
     generateDossier: (id) => ipcRenderer.invoke(IPC.opportunitiesGenerateDossier, id),
     runFitCheck: (id) => ipcRenderer.invoke(IPC.opportunitiesRunFitCheck, id),
     findRequirements: (id) => ipcRenderer.invoke(IPC.opportunitiesFindRequirements, id),
-    checkLink: (id) => ipcRenderer.invoke(IPC.opportunitiesCheckLink, id)
+    checkLink: (id) => ipcRenderer.invoke(IPC.opportunitiesCheckLink, id),
+    update: (id, patch) => ipcRenderer.invoke(IPC.opportunitiesUpdate, id, patch)
   },
   coverLetters: {
     list: () => ipcRenderer.invoke(IPC.coverLettersList),

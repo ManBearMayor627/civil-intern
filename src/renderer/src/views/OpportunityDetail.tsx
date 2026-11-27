@@ -28,11 +28,12 @@ import {
   removeOpportunity,
   runFitCheck,
   taskKeys,
+  updateOpportunity,
   useDiscoverState,
   type TaskState
 } from '@/lib/discover-store'
 import { Button } from '@/components/ui/button'
-import { Alert, Badge, Card, CardDescription, CardTitle } from '@/components/ui/primitives'
+import { Alert, Badge, Card, CardDescription, CardTitle, Input, Label, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/radix'
 import { ExternalLink } from '@/components/ExternalLink'
 import {
@@ -40,10 +41,12 @@ import {
   formatDeadline,
   formatWhen,
   hostname,
+  DeadlineBadge,
   LinkStatusNote,
   ListingBadge,
   postingLinkLabel,
   MatchBadge,
+  StatusSelect,
   RequirementList,
   SkeletonCards,
   SourceList
@@ -165,6 +168,8 @@ export function OpportunityDetail({
         </div>
       </header>
 
+      <TrackingCard opp={opp} />
+
       <RequirementsSection
         opp={opp}
         task={tasks[taskKeys.requirements(id)]}
@@ -237,6 +242,77 @@ function TaskError({ task, onRetry, extra }: { task: TaskState | undefined; onRe
         </div>
       </div>
     </Alert>
+  )
+}
+
+// --- Tracking: status, deadline, notes (REQ-TRK-02/03) ------------------------------
+
+type TrackSave = { kind: 'idle' | 'saving' | 'saved' } | { kind: 'error'; message: string }
+
+function TrackingCard({ opp }: { opp: Opportunity }) {
+  const [deadline, setDeadline] = React.useState(opp.deadline ?? '')
+  const [notes, setNotes] = React.useState(opp.notes)
+  const [state, setState] = React.useState<TrackSave>({ kind: 'idle' })
+
+  const save = async (patch: Parameters<typeof updateOpportunity>[1]) => {
+    setState({ kind: 'saving' })
+    try {
+      await updateOpportunity(opp.id, patch)
+      setState({ kind: 'saved' })
+    } catch (err) {
+      setState({ kind: 'error', message: err instanceof Error ? err.message : 'Please try again.' })
+    }
+  }
+
+  return (
+    <Card aria-labelledby="tracking-heading">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <CardTitle id="tracking-heading" className="text-base">
+          Tracking
+        </CardTitle>
+        <span aria-live="polite" className="text-xs">
+          {state.kind === 'saving' && <span className="text-muted-foreground">Saving…</span>}
+          {state.kind === 'saved' && (
+            <span className="inline-flex items-center gap-1 font-medium text-success">
+              <CheckCircle2 aria-hidden="true" className="size-3.5" /> Saved
+            </span>
+          )}
+          {state.kind === 'error' && <span className="text-danger">Not saved: {state.message}</span>}
+        </span>
+      </div>
+      <div className="grid gap-4 md:grid-cols-[14rem_12rem_1fr]">
+        <div className="space-y-2">
+          <Label htmlFor="track-status">Status</Label>
+          <StatusSelect id="track-status" value={opp.status} onChange={(status) => void save({ status })} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="track-deadline">Application deadline</Label>
+          <Input
+            id="track-deadline"
+            type="date"
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+            onBlur={() => {
+              if ((deadline || null) !== opp.deadline) void save({ deadline: deadline || null })
+            }}
+          />
+          <DeadlineBadge deadline={opp.deadline} status={opp.status} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="track-notes">Notes</Label>
+          <Textarea
+            id="track-notes"
+            rows={3}
+            value={notes}
+            placeholder="Contacts, next steps, interview dates…"
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={() => {
+              if (notes !== opp.notes) void save({ notes })
+            }}
+          />
+        </div>
+      </div>
+    </Card>
   )
 }
 

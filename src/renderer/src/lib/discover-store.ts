@@ -10,6 +10,7 @@ import type {
   DraftResult,
   ManualImportInput,
   Opportunity,
+  OpportunityPatch,
   ReviewResult
 } from '@shared/types'
 import { ApiError, call, errorMessage } from '@/lib/api'
@@ -201,6 +202,13 @@ async function refreshOpportunity(id: string): Promise<void> {
   } catch {
     // Not critical: the status badge refreshes next time the list loads.
   }
+}
+
+/** Saves status / deadline / notes immediately and updates every view (REQ-TRK-02). */
+export async function updateOpportunity(id: string, patch: OpportunityPatch): Promise<Opportunity> {
+  const opp = await call(window.api.opportunities.update(id, patch))
+  upsert(opp)
+  return opp
 }
 
 export function checkLink(id: string): Promise<boolean> {

@@ -174,6 +174,26 @@ export const OPPORTUNITY_STATUSES = [
 ] as const
 export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number]
 
+export const STATUS_LABELS: Record<OpportunityStatus, string> = {
+  bookmarked: 'Bookmarked',
+  researching: 'Researching',
+  drafting: 'Drafting',
+  applied: 'Applied',
+  interviewing: 'Interviewing',
+  offer: 'Offer',
+  archived: 'Archived / Declined'
+}
+
+/** Statuses where a deadline no longer needs a warning (REQ-TRK-03). */
+export const SUBMITTED_STATUSES: readonly OpportunityStatus[] = ['applied', 'interviewing', 'offer', 'archived']
+
+export interface OpportunityPatch {
+  status?: OpportunityStatus
+  /** YYYY-MM-DD, or null to clear. */
+  deadline?: string | null
+  notes?: string
+}
+
 /** A web page returned by the provider's search tool. */
 export interface SourceLink {
   url: string
@@ -440,6 +460,8 @@ export interface CivilInternApi {
     findRequirements(id: string): Promise<Result<Opportunity>>
     /** Re-checks that the opportunity's link still leads to a live page. */
     checkLink(id: string): Promise<Result<Opportunity>>
+    /** Status, deadline and notes (REQ-TRK-02). Saved immediately. */
+    update(id: string, patch: OpportunityPatch): Promise<Result<Opportunity>>
   }
   coverLetters: {
     list(): Promise<Result<CoverLetterSummary[]>>

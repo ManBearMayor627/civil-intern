@@ -1,7 +1,9 @@
 import * as React from 'react'
-import { Briefcase, Building2, CircleAlert, CircleCheck, CirclePlus, FileInput, Link2, Link2Off } from 'lucide-react'
-import type { LinkCheck, ListingRequirement, ListingType, MatchLevel, SourceLink } from '@shared/types'
-import { LISTING_LABELS } from '@shared/types'
+import { AlarmClock, Briefcase, Building2, CircleAlert, CircleCheck, CirclePlus, FileInput, Link2, Link2Off } from 'lucide-react'
+import type { LinkCheck, ListingRequirement, ListingType, MatchLevel, OpportunityStatus, SourceLink } from '@shared/types'
+import { LISTING_LABELS, OPPORTUNITY_STATUSES, STATUS_LABELS } from '@shared/types'
+import { deadlineInfo, dueLabel } from '@/lib/deadlines'
+import { SelectField } from '@/components/ui/radix'
 import { Badge } from '@/components/ui/primitives'
 import { ExternalLink } from '@/components/ExternalLink'
 
@@ -37,6 +39,43 @@ export function MatchBadge({ level }: { level: MatchLevel }) {
     <Badge tone={MATCH_TONE[level]} className="px-3 py-1 text-sm">
       {level} match
     </Badge>
+  )
+}
+
+/** REQ-TRK-03 warning badge: due within 7 days (or passed) and not yet applied. */
+export function DeadlineBadge({ deadline, status }: { deadline: string | null; status: OpportunityStatus }) {
+  const info = deadlineInfo(deadline, status)
+  const label = dueLabel(info)
+  if (!label) return null
+  return (
+    <Badge tone={info.kind === 'overdue' ? 'danger' : 'warning'}>
+      <AlarmClock aria-hidden="true" />
+      {label}
+    </Badge>
+  )
+}
+
+export function StatusSelect({
+  id,
+  value,
+  onChange,
+  disabled
+}: {
+  id: string
+  value: OpportunityStatus
+  onChange: (status: OpportunityStatus) => void
+  disabled?: boolean
+}) {
+  return (
+    <div className={disabled ? 'pointer-events-none opacity-60' : undefined}>
+      <SelectField
+        id={id}
+        value={value}
+        onValueChange={(v) => v && onChange(v as OpportunityStatus)}
+        placeholder="Status"
+        options={OPPORTUNITY_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
+      />
+    </div>
   )
 }
 

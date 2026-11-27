@@ -9,6 +9,9 @@ files:
 asarUnpack:
   - node_modules/better-sqlite3/**
 npmRebuild: false
+# The UI is English-only; skip Chromium's other locale packs (~45 MB).
+electronLanguages:
+  - en-US
 win:
   target: nsis
   artifactName: ${productName}-${version}-setup.${ext}
@@ -20,3 +23,12 @@ mac:
   category: public.app-category.education
 dmg:
   artifactName: ${productName}-${version}.${ext}
+# Hardening: the packaged app can't be run as plain Node, inspected via CLI flags, or
+# load app code from anywhere but its (integrity-checked) app.asar.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true

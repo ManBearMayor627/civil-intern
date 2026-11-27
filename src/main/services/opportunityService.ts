@@ -10,6 +10,7 @@ import type {
   LinkCheck,
   ListingType,
   Opportunity,
+  OpportunityPatch,
   OpportunityRequirements,
   OpportunityStatus
 } from '@shared/types'
@@ -123,6 +124,19 @@ export function createOpportunity(input: NewOpportunity): Opportunity {
       input.requirements ? JSON.stringify(input.requirements) : null,
       input.linkCheck ? JSON.stringify(input.linkCheck) : null
     )
+  return getOpportunity(id)
+}
+
+/** Status, deadline and notes changes from the tracker (REQ-TRK-02). */
+export function updateOpportunity(id: string, patch: OpportunityPatch): Opportunity {
+  getOpportunity(id) // throws not_found
+  const db = getDb()
+  db.transaction(() => {
+    if (patch.status !== undefined) db.prepare('UPDATE opportunities SET status = ? WHERE id = ?').run(patch.status, id)
+    if (patch.deadline !== undefined) db.prepare('UPDATE opportunities SET deadline = ? WHERE id = ?').run(patch.deadline, id)
+    if (patch.notes !== undefined) db.prepare('UPDATE opportunities SET notes = ? WHERE id = ?').run(patch.notes, id)
+    db.prepare('UPDATE opportunities SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id)
+  })()
   return getOpportunity(id)
 }
 

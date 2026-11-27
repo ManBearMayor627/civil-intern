@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AI_PROVIDERS, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
+import { AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -107,7 +107,10 @@ export const manualImportSchema = z
     sourceUrl: optionalHttpUrl.optional(),
     description: z.string().trim().max(50_000, 'That job description is too long.').optional(),
     deadline: z
-      .union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.')])
+      .union([
+        z.literal(''),
+        z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.').refine(isRealDate, 'That date doesn’t exist.')
+      ])
       .optional()
   })
   .strict()
@@ -196,6 +199,21 @@ export const fitCheckResponseSchema = z.object({
 })
 export type FitCheckResponse = z.infer<typeof fitCheckResponseSchema>
 
+// --- Application Tracker (Milestone 5) ---------------------------------------------
+
+export const opportunityPatchSchema = z
+  .object({
+    status: z.enum(OPPORTUNITY_STATUSES),
+    deadline: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.')
+      .refine(isRealDate, 'That date doesn’t exist.')
+      .nullable(),
+    notes: z.string().max(5000, 'Notes can be up to 5,000 characters.')
+  })
+  .partial()
+  .strict()
+
 // --- Cover Letter Workshop (Milestone 4) -------------------------------------------
 
 export const MAX_LETTER_CHARS = 20_000
@@ -231,6 +249,15 @@ export const reviewResponseSchema = z.object({
     )
     .max(12)
 })
+
+/** YYYY-MM-DD that names a real calendar day (rejects 2027-02-30, which Date would roll over). */
+export function isRealDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+}
 
 export function isHttpUrl(value: string): boolean {
   const u = safeUrl(value)

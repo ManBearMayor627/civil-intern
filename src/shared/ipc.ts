@@ -24,6 +24,7 @@ export const IPC = {
   opportunitiesRunFitCheck: 'opportunities:runFitCheck',
   opportunitiesFindRequirements: 'opportunities:findRequirements',
   opportunitiesCheckLink: 'opportunities:checkLink',
+  opportunitiesUpdate: 'opportunities:update',
   coverLettersList: 'coverLetters:list',
   coverLettersGet: 'coverLetters:get',
   coverLettersSave: 'coverLetters:save',

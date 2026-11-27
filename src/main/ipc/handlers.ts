@@ -13,6 +13,7 @@ import {
   externalUrlSchema,
   manualImportSchema,
   opportunityIdSchema,
+  opportunityPatchSchema,
   providerIdSchema,
   providerInputSchema,
   saveDocumentTextSchema,
@@ -110,6 +111,9 @@ export function registerIpcHandlers(): void {
   handle(IPC.opportunitiesRunFitCheck, (_e, id) => research.runFitCheck(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesFindRequirements, (_e, id) => research.findRequirements(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesCheckLink, (_e, id) => research.recheckLink(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesUpdate, (_e, id, patch) =>
+    opportunities.updateOpportunity(opportunityIdSchema.parse(id), opportunityPatchSchema.parse(patch))
+  )
 
   handle(IPC.coverLettersList, () => letters.listLetters())
   handle(IPC.coverLettersGet, (_e, id) => letters.getLetter(opportunityIdSchema.parse(id)))
