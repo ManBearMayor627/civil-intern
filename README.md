@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><strong>⬇ Download for Windows</strong></a>
+  <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest"><strong>⬇ Download for Windows</strong></a>
 </p>
 
 ---
@@ -29,7 +29,7 @@ CivilIntern never invents experience, coursework, GPAs, certifications, or softw
 
 ## Download and install (Windows)
 
-1. Go to the [**latest release**](../../releases/latest) and download **`CivilIntern-<version>-setup.exe`** under *Assets*.
+1. Go to the [**latest release**](https://github.com/ManBearMayor627/civil-intern/releases/latest) and download **`CivilIntern-<version>-setup.exe`** under *Assets*.
 2. Open the file you downloaded.
 3. Windows may show **"Windows protected your PC"**, because the app isn't code-signed yet. Click **More info**, then **Run anyway**.
 4. Follow the installer. You can choose the install folder.
@@ -71,8 +71,8 @@ Everything stays on your computer. There's no CivilIntern server or account.
 Requirements: [Node.js](https://nodejs.org/) 22.12 or newer, and Git.
 
 ```bash
-git clone <this repository's URL>
-cd civil-intern-app
+git clone https://github.com/ManBearMayor627/civil-intern.git
+cd civil-intern
 npm install
 npm run dev          # run the app in development mode
 ```
