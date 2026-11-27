@@ -19,6 +19,7 @@ import { Onboarding } from '@/views/Onboarding'
 import { SettingsView } from '@/views/Settings'
 import { ProfileView } from '@/views/Profile'
 import { DiscoverView } from '@/views/Discover'
+import { WorkshopView } from '@/views/Workshop'
 
 type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
 
@@ -34,13 +35,16 @@ export function App() {
   const { aiConfig } = useApp()
   const [skippedOnboarding, setSkippedOnboarding] = React.useState(false)
   const [view, setView] = React.useState<ViewId>('discover')
+  /** Opportunity to open when jumping into the Cover Letter Workshop. */
+  const [letterFor, setLetterFor] = React.useState<string | null>(null)
   const mainRef = React.useRef<HTMLElement>(null)
 
   if (!aiConfig.isReady && !skippedOnboarding) {
     return <Onboarding onSkip={() => setSkippedOnboarding(true)} />
   }
 
-  const go = (id: ViewId) => {
+  const go = (id: ViewId, opportunityId?: string) => {
+    if (opportunityId) setLetterFor(opportunityId)
     setView(id)
     // Move focus into the new view so keyboard users don't have to tab back through the nav.
     requestAnimationFrame(() => mainRef.current?.focus())
@@ -97,13 +101,15 @@ export function App() {
       </aside>
 
       <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none">
-        <div className="mx-auto max-w-5xl px-8 py-10">
+        <div className={cn('mx-auto px-8 py-10', view === 'workshop' ? 'max-w-7xl' : 'max-w-5xl')}>
           {view === 'settings' ? (
             <SettingsView />
           ) : view === 'profile' ? (
             <ProfileView />
           ) : view === 'discover' ? (
-            <DiscoverView onNavigate={go} />
+            <DiscoverView onNavigate={go} onWriteLetter={(id) => go('workshop', id)} />
+          ) : view === 'workshop' ? (
+            <WorkshopView key={letterFor ?? 'none'} initialOpportunityId={letterFor} onNavigate={go} />
           ) : (
             <ComingSoon title={current.label} blurb={current.blurb} milestone={current.milestone} />
           )}

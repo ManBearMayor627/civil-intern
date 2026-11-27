@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { CheckCircle2, CircleDot, Loader2, MapPin, Plus, TriangleAlert, X } from 'lucide-react'
 import type { DocumentRecord, DocumentType, TargetCity, UserProfile } from '@shared/types'
-import { SUB_DISCIPLINES } from '@shared/types'
+import { KNOWN_SOFTWARE as SKILL_SUGGESTIONS, SUB_DISCIPLINES } from '@shared/types'
 import { call, errorMessage } from '@/lib/api'
 import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -19,29 +19,6 @@ type SaveState =
 
 const IDLE: SaveState = { kind: 'idle' }
 
-const SKILL_SUGGESTIONS = [
-  'AutoCAD',
-  'Civil 3D',
-  'Revit',
-  'MicroStation',
-  'OpenRoads',
-  'ArcGIS',
-  'HEC-RAS',
-  'HEC-HMS',
-  'EPA SWMM',
-  'SAP2000',
-  'ETABS',
-  'RISA-3D',
-  'STAAD.Pro',
-  'Synchro',
-  'Bluebeam Revu',
-  'Procore',
-  'Primavera P6',
-  'MS Project',
-  'Excel',
-  'MATLAB',
-  'Python'
-]
 
 export function ProfileView() {
   const [profile, setProfile] = React.useState<UserProfile | null>(null)

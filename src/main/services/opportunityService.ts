@@ -7,8 +7,10 @@ import type {
   DiscoveryRun,
   FirmDossier,
   FitCheck,
+  LinkCheck,
   ListingType,
   Opportunity,
+  OpportunityRequirements,
   OpportunityStatus
 } from '@shared/types'
 import { OPPORTUNITY_STATUSES } from '@shared/types'
@@ -29,6 +31,8 @@ interface OpportunityRow {
   status: string
   dossier_json: string | null
   fit_check_json: string | null
+  requirements_json: string | null
+  link_check_json: string | null
   notes: string | null
   created_at: string
   updated_at: string
@@ -60,6 +64,8 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     status,
     dossier: parseJson<FirmDossier>(row.dossier_json),
     fitCheck: parseJson<FitCheck>(row.fit_check_json),
+    requirements: parseJson<OpportunityRequirements>(row.requirements_json),
+    linkCheck: parseJson<LinkCheck>(row.link_check_json),
     notes: row.notes ?? '',
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -93,14 +99,16 @@ export interface NewOpportunity {
   sourceUrl: string | null
   rawDescription: string | null
   deadline: string | null
+  requirements?: OpportunityRequirements | null
+  linkCheck?: LinkCheck | null
 }
 
 export function createOpportunity(input: NewOpportunity): Opportunity {
   const id = randomUUID()
   getDb()
     .prepare(
-      `INSERT INTO opportunities (id, company_name, role_title, city, sub_discipline, listing_type, source_url, raw_description, deadline)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO opportunities (id, company_name, role_title, city, sub_discipline, listing_type, source_url, raw_description, deadline, requirements_json, link_check_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -111,8 +119,24 @@ export function createOpportunity(input: NewOpportunity): Opportunity {
       input.listingType,
       input.sourceUrl,
       input.rawDescription,
-      input.deadline
+      input.deadline,
+      input.requirements ? JSON.stringify(input.requirements) : null,
+      input.linkCheck ? JSON.stringify(input.linkCheck) : null
     )
+  return getOpportunity(id)
+}
+
+export function saveLinkCheck(id: string, check: LinkCheck): Opportunity {
+  getDb()
+    .prepare('UPDATE opportunities SET link_check_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(JSON.stringify(check), id)
+  return getOpportunity(id)
+}
+
+export function saveRequirements(id: string, requirements: OpportunityRequirements): Opportunity {
+  getDb()
+    .prepare('UPDATE opportunities SET requirements_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(JSON.stringify(requirements), id)
   return getOpportunity(id)
 }
 
@@ -134,6 +158,16 @@ export function saveFitCheck(id: string, fitCheck: FitCheck): Opportunity {
     .prepare('UPDATE opportunities SET fit_check_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
     .run(JSON.stringify(fitCheck), id)
   return getOpportunity(id)
+}
+
+/** Moves an opportunity to "Drafting" once a cover letter is started, unless it's further along. */
+export function markDrafting(id: string): void {
+  getDb()
+    .prepare(
+      `UPDATE opportunities SET status = 'drafting', updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND status IN ('bookmarked', 'researching')`
+    )
+    .run(id)
 }
 
 export function removeOpportunity(id: string): void {

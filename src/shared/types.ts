@@ -86,6 +86,31 @@ export const SUB_DISCIPLINES = [
 ] as const
 export type SubDiscipline = (typeof SUB_DISCIPLINES)[number]
 
+/** Common civil engineering software: profile suggestions and the cover letter claim check. */
+export const KNOWN_SOFTWARE = [
+  'AutoCAD',
+  'Civil 3D',
+  'Revit',
+  'MicroStation',
+  'OpenRoads',
+  'ArcGIS',
+  'HEC-RAS',
+  'HEC-HMS',
+  'EPA SWMM',
+  'SAP2000',
+  'ETABS',
+  'RISA-3D',
+  'STAAD.Pro',
+  'Synchro',
+  'Bluebeam Revu',
+  'Procore',
+  'Primavera P6',
+  'MS Project',
+  'Excel',
+  'MATLAB',
+  'Python'
+] as const
+
 export interface TargetCity {
   /** Free text, e.g. "Denver, CO". */
   name: string
@@ -198,6 +223,40 @@ export interface FitCheck {
   generatedAt: string
 }
 
+/** live: loads and looks right. unconfirmed: couldn't be confirmed. closed: posting closed. broken: missing page. */
+export type LinkStatus = 'live' | 'unconfirmed' | 'closed' | 'broken'
+
+/** employer: the firm's own website; ats: its hiring system (Workday, Greenhouse…); job_board: an aggregator. */
+export type LinkSite = 'employer' | 'ats' | 'job_board' | 'other'
+
+export interface LinkCheck {
+  status: LinkStatus
+  /** What kind of site the link is on. Missing on checks saved before this existed. */
+  site?: LinkSite
+  /** Where the link ended up after redirects. */
+  finalUrl: string | null
+  httpStatus: number | null
+  /** Human-readable explanation. */
+  reason: string
+  checkedAt: string
+}
+
+export type RequirementLevel = 'required' | 'preferred'
+
+export interface ListingRequirement {
+  text: string
+  level: RequirementLevel
+}
+
+export interface OpportunityRequirements {
+  items: ListingRequirement[]
+  /** search: from the discovery search; posting: read from the posting page; description: from the saved description. */
+  source: 'search' | 'posting' | 'description'
+  /** Explains an empty list (no posting, couldn't open it, none listed). */
+  note: string | null
+  extractedAt: string
+}
+
 export interface Opportunity {
   id: string
   companyName: string
@@ -211,6 +270,10 @@ export interface Opportunity {
   status: OpportunityStatus
   dossier: FirmDossier | null
   fitCheck: FitCheck | null
+  /** Requirements the listing states; null until extracted. */
+  requirements: OpportunityRequirements | null
+  /** Last live check of sourceUrl; null if never checked. */
+  linkCheck: LinkCheck | null
   notes: string
   createdAt: string
   updatedAt: string
@@ -233,6 +296,10 @@ export interface DiscoveredItem {
   sourceUrl: string | null
   description: string
   deadline: string | null
+  /** Requirements the posting lists, from the search. Missing on runs saved before this existed. */
+  requirements?: ListingRequirement[]
+  /** Live check of sourceUrl. Missing on runs saved before this existed. */
+  linkCheck?: LinkCheck | null
   /** Set when this result is already saved as an opportunity. */
   savedOpportunityId: string | null
 }
@@ -243,6 +310,10 @@ export interface DiscoveryRun {
   sources: SourceLink[]
   /** Results the AI returned that were dropped or downgraded because their links couldn't be verified. */
   unverifiedCount: number
+  /** Links removed because they led to a missing page or a closed posting. */
+  brokenLinkCount?: number
+  /** Job-board links replaced with the firm's own listing. */
+  directLinkCount?: number
   provider: AIProviderId
   model: string
   searchedAt: string
@@ -257,6 +328,60 @@ export interface ManualImportInput {
   description?: string
   deadline?: string
 }
+
+// --- Cover Letter Workshop (Milestone 4) -------------------------------------------
+
+export const SUGGESTION_CATEGORIES = ['Firm-Specific', 'Technical Fit', 'Clarity', 'Tone'] as const
+export type SuggestionCategory = (typeof SUGGESTION_CATEGORIES)[number]
+export type SuggestionStatus = 'pending' | 'applied' | 'dismissed'
+
+export interface LetterSuggestion {
+  id: string
+  category: SuggestionCategory
+  /** Exact text from the letter that the suggestion replaces. */
+  original: string
+  replacement: string
+  rationale: string
+  status: SuggestionStatus
+}
+
+export interface CoverLetter {
+  id: string
+  opportunityId: string
+  title: string
+  content: string
+  suggestions: LetterSuggestion[]
+  updatedAt: string
+}
+
+export interface CoverLetterSummary {
+  opportunityId: string
+  title: string
+  wordCount: number
+  updatedAt: string
+}
+
+export interface DraftResult {
+  letter: CoverLetter
+  /** Credentials or software named in the draft that the Master Resume doesn't mention. */
+  unsupportedTerms: string[]
+}
+
+export interface ReviewResult {
+  letter: CoverLetter
+  /** Suggestions dropped because they didn't match the letter or added unsupported claims. */
+  droppedCount: number
+}
+
+export interface SaveLetterInput {
+  opportunityId: string
+  content: string
+  /** Status changes for existing suggestions (Accept / Dismiss). */
+  suggestionStatuses?: { id: string; status: SuggestionStatus }[]
+}
+
+export type ExportFormat = 'docx' | 'pdf'
+export type ExportResult = { status: 'canceled' } | { status: 'saved'; filePath: string }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError }
 
@@ -311,6 +436,22 @@ export interface CivilInternApi {
     remove(id: string): Promise<Result<null>>
     generateDossier(id: string): Promise<Result<Opportunity>>
     runFitCheck(id: string): Promise<Result<Opportunity>>
+    /** Extracts the listing's requirements from the posting or its description. */
+    findRequirements(id: string): Promise<Result<Opportunity>>
+    /** Re-checks that the opportunity's link still leads to a live page. */
+    checkLink(id: string): Promise<Result<Opportunity>>
+  }
+  coverLetters: {
+    list(): Promise<Result<CoverLetterSummary[]>>
+    get(opportunityId: string): Promise<Result<CoverLetter | null>>
+    /** Autosave (REQ-CL-06). Creates the letter on first save. */
+    save(input: SaveLetterInput): Promise<Result<CoverLetter>>
+    /** Rough first draft from the Master Resume and Firm Dossier (REQ-CL-02). */
+    generateDraft(opportunityId: string): Promise<Result<DraftResult>>
+    /** Structured edit suggestions for the saved letter text (REQ-CL-03). */
+    review(opportunityId: string): Promise<Result<ReviewResult>>
+    /** Writes a business letter and opens the OS save dialog (REQ-CL-07). */
+    export(opportunityId: string, format: ExportFormat): Promise<Result<ExportResult>>
   }
   links: {
     openExternal(url: string): Promise<Result<OpenExternalResult>>

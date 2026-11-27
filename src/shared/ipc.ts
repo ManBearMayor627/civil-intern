@@ -22,6 +22,14 @@ export const IPC = {
   opportunitiesRemove: 'opportunities:remove',
   opportunitiesGenerateDossier: 'opportunities:generateDossier',
   opportunitiesRunFitCheck: 'opportunities:runFitCheck',
+  opportunitiesFindRequirements: 'opportunities:findRequirements',
+  opportunitiesCheckLink: 'opportunities:checkLink',
+  coverLettersList: 'coverLetters:list',
+  coverLettersGet: 'coverLetters:get',
+  coverLettersSave: 'coverLetters:save',
+  coverLettersGenerateDraft: 'coverLetters:generateDraft',
+  coverLettersReview: 'coverLetters:review',
+  coverLettersExport: 'coverLetters:export',
   linksOpenExternal: 'links:openExternal',
   appInfo: 'app:info'
 } as const

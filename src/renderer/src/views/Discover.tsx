@@ -23,7 +23,9 @@ import { providerMeta } from '@/lib/providers'
 import {
   clearTask,
   createManual,
+  checkLink,
   ensureLoaded,
+  findRequirements,
   generateDossier,
   removeOpportunity,
   runDiscovery,
@@ -35,13 +37,30 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardDescription, CardHeader, CardTitle, Input, Label, Textarea } from '@/components/ui/primitives'
 import { CheckboxField, ConfirmDialog, SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
 import { ExternalLink } from '@/components/ExternalLink'
-import { Elapsed, formatDeadline, formatWhen, hostname, ListingBadge, MatchBadge, SkeletonCards, SourceList } from '@/components/research'
+import {
+  Elapsed,
+  formatDeadline,
+  formatWhen,
+  LinkStatusNote,
+  ListingBadge,
+  postingLinkLabel,
+  MatchBadge,
+  RequirementList,
+  SkeletonCards,
+  SourceList
+} from '@/components/research'
 import { OpportunityDetail } from '@/views/OpportunityDetail'
 
 type Tab = 'search' | 'manual' | 'saved'
 const TAB_LABEL: Record<Tab, string> = { search: 'Search the web', manual: 'Manual / Handshake Import', saved: 'Saved' }
 
-export function DiscoverView({ onNavigate }: { onNavigate: (view: 'profile' | 'settings') => void }) {
+export function DiscoverView({
+  onNavigate,
+  onWriteLetter
+}: {
+  onNavigate: (view: 'profile' | 'settings') => void
+  onWriteLetter: (opportunityId: string) => void
+}) {
   const { opportunities, loadError } = useDiscoverState()
   const [tab, setTab] = React.useState<Tab>('search')
   const [openId, setOpenId] = React.useState<string | null>(null)
@@ -59,6 +78,7 @@ export function DiscoverView({ onNavigate }: { onNavigate: (view: 'profile' | 's
         backLabel={`Back to ${TAB_LABEL[tab]}`}
         onBack={() => setOpenId(null)}
         onGoToProfile={() => onNavigate('profile')}
+        onWriteLetter={() => onWriteLetter(openId)}
       />
     )
   }
@@ -318,11 +338,31 @@ function Results({ run, onOpen }: { run: DiscoveryRun; onOpen: (id: string) => v
           {run.model ? ` · ${run.model}` : ''}
         </p>
       </div>
-      {run.unverifiedCount > 0 && (
+      {(run.unverifiedCount > 0 || (run.brokenLinkCount ?? 0) > 0 || (run.directLinkCount ?? 0) > 0) && (
         <Alert tone="info">
           <Info aria-hidden="true" />
-          {run.unverifiedCount} result{run.unverifiedCount === 1 ? '' : 's'} had a link that didn’t match the pages the web
-          search returned. Those links were removed, and any posting among them is shown as a Target Firm.
+          <div className="space-y-1">
+            <p className="font-medium">Every link was checked before showing it.</p>
+            {run.unverifiedCount > 0 && (
+              <p>
+                {run.unverifiedCount} link{run.unverifiedCount === 1 ? '' : 's'} didn’t match a page the web search actually
+                returned, so {run.unverifiedCount === 1 ? 'it was' : 'they were'} removed. Postings without a verified link are
+                shown as Target Firms.
+              </p>
+            )}
+            {(run.directLinkCount ?? 0) > 0 && (
+              <p>
+                {run.directLinkCount} posting{run.directLinkCount === 1 ? '' : 's'} found on a job board{' '}
+                {run.directLinkCount === 1 ? 'now links' : 'now link'} to the firm’s own listing instead.
+              </p>
+            )}
+            {(run.brokenLinkCount ?? 0) > 0 && (
+              <p>
+                {run.brokenLinkCount} link{run.brokenLinkCount === 1 ? '' : 's'} led to a missing page or a closed posting and{' '}
+                {run.brokenLinkCount === 1 ? 'was' : 'were'} removed.
+              </p>
+            )}
+          </div>
         </Alert>
       )}
       {run.items.length === 0 && (
@@ -410,6 +450,9 @@ function ResultCard({ item, onOpen }: { item: DiscoveredItem; onOpen: (id: strin
           {item.subDiscipline && <span>{item.subDiscipline}</span>}
         </p>
         <p className="text-sm leading-relaxed">{item.description}</p>
+        {item.requirements && item.requirements.length > 0 && (
+          <RequirementList items={item.requirements} limit={4} headingLevel="h4" />
+        )}
         <div className="flex flex-wrap items-center gap-3 pt-1">
           {/* Toggle: press again to remove it from the saved list. */}
           <Button
@@ -444,12 +487,20 @@ function ResultCard({ item, onOpen }: { item: DiscoveredItem; onOpen: (id: strin
           </Button>
           {item.sourceUrl ? (
             <ExternalLink href={item.sourceUrl} className="ml-auto text-sm">
-              {item.listingType === 'active_posting' ? 'View posting' : 'Source'} ({hostname(item.sourceUrl)})
+              {postingLinkLabel(item.sourceUrl, item.linkCheck, item.listingType !== 'active_posting')}
             </ExternalLink>
           ) : (
             <span className="ml-auto text-xs text-muted-foreground">No verified link</span>
           )}
         </div>
+        {item.sourceUrl && item.linkCheck && item.linkCheck.status !== 'live' && (
+          <LinkStatusNote check={item.linkCheck} className="flex justify-end text-right" />
+        )}
+        {item.sourceUrl && item.listingType === 'active_posting' && item.linkCheck?.site === 'job_board' && (
+          <p className="text-right text-xs text-muted-foreground">
+            Couldn’t find this posting on {item.companyName}’s own site, so the job-board listing is shown.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
@@ -494,6 +545,9 @@ function ManualTab({ onOpen }: { onOpen: (id: string) => void }) {
     try {
       const opp = await createManual(form as ManualImportInput)
       setCreated(opp)
+      // Pull the requirements out of the pasted posting in the background.
+      if (aiConfig.isReady && form.description.trim().length >= 80) void findRequirements(opp.id)
+      if (opp.sourceUrl) void checkLink(opp.id)
       setForm(EMPTY_FORM)
       requestAnimationFrame(() => successRef.current?.focus())
     } catch (err) {
@@ -649,6 +703,17 @@ function SavedTab({
                 <p className="truncate font-medium">
                   {o.roleTitle} <span className="font-normal text-muted-foreground">at</span> {o.companyName}
                 </p>
+                {o.requirements && o.requirements.items.length > 0 && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    <span className="font-semibold">Requires:</span>{' '}
+                    {o.requirements.items
+                      .filter((r) => r.level === 'required')
+                      .slice(0, 3)
+                      .map((r) => r.text)
+                      .join(' · ') || o.requirements.items.slice(0, 3).map((r) => r.text).join(' · ')}
+                    {o.requirements.items.length > 3 ? ` · +${o.requirements.items.length - 3} more` : ''}
+                  </p>
+                )}
                 <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                   {o.city && <span>{o.city}</span>}
                   {o.subDiscipline && <span>{o.subDiscipline}</span>}

@@ -6,6 +6,8 @@ import type { AppError, Result } from '@shared/types'
 import {
   appSettingsPatchSchema,
   discoveryInputSchema,
+  exportFormatSchema,
+  saveLetterSchema,
   discoveryKeySchema,
   documentTypeSchema,
   externalUrlSchema,
@@ -23,6 +25,7 @@ import * as ai from '../services/aiService'
 import { AppFailure } from '../services/errors'
 import * as opportunities from '../services/opportunityService'
 import * as research from '../services/researchService'
+import * as letters from '../services/coverLetterService'
 import { EncryptionUnavailableError } from '../services/keyStore'
 import { getSettings, updateSettings } from '../services/settingsService'
 import { openExternalSafely } from '../services/linkService'
@@ -105,6 +108,21 @@ export function registerIpcHandlers(): void {
   })
   handle(IPC.opportunitiesGenerateDossier, (_e, id) => research.generateDossier(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesRunFitCheck, (_e, id) => research.runFitCheck(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesFindRequirements, (_e, id) => research.findRequirements(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesCheckLink, (_e, id) => research.recheckLink(opportunityIdSchema.parse(id)))
+
+  handle(IPC.coverLettersList, () => letters.listLetters())
+  handle(IPC.coverLettersGet, (_e, id) => letters.getLetter(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersSave, (_e, input) => letters.saveLetter(saveLetterSchema.parse(input)))
+  handle(IPC.coverLettersGenerateDraft, (_e, id) => letters.generateDraft(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersReview, (_e, id) => letters.reviewLetter(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersExport, (e, id, format) =>
+    letters.exportLetter(
+      opportunityIdSchema.parse(id),
+      exportFormatSchema.parse(format),
+      BrowserWindow.fromWebContents(e.sender)
+    )
+  )
 
   handle(IPC.linksOpenExternal, (_e, url) => openExternalSafely(externalUrlSchema.parse(url)))
 

@@ -36,7 +36,17 @@ const api: CivilInternApi = {
     createManual: (input) => ipcRenderer.invoke(IPC.opportunitiesCreateManual, input),
     remove: (id) => ipcRenderer.invoke(IPC.opportunitiesRemove, id),
     generateDossier: (id) => ipcRenderer.invoke(IPC.opportunitiesGenerateDossier, id),
-    runFitCheck: (id) => ipcRenderer.invoke(IPC.opportunitiesRunFitCheck, id)
+    runFitCheck: (id) => ipcRenderer.invoke(IPC.opportunitiesRunFitCheck, id),
+    findRequirements: (id) => ipcRenderer.invoke(IPC.opportunitiesFindRequirements, id),
+    checkLink: (id) => ipcRenderer.invoke(IPC.opportunitiesCheckLink, id)
+  },
+  coverLetters: {
+    list: () => ipcRenderer.invoke(IPC.coverLettersList),
+    get: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGet, opportunityId),
+    save: (input) => ipcRenderer.invoke(IPC.coverLettersSave, input),
+    generateDraft: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGenerateDraft, opportunityId),
+    review: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersReview, opportunityId),
+    export: (opportunityId, format) => ipcRenderer.invoke(IPC.coverLettersExport, opportunityId, format)
   },
   links: {
     openExternal: (url) => ipcRenderer.invoke(IPC.linksOpenExternal, url)

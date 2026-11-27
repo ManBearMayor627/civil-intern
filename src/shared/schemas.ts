@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AI_PROVIDERS, SUB_DISCIPLINES } from './types'
+import { AI_PROVIDERS, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -130,6 +130,24 @@ const nullableText = (max: number) =>
     .nullish()
     .transform((v) => (v && !/^(n\/?a|none|unknown|null)$/i.test(v) ? v : null))
 
+const requirementSchema = z.object({
+  text: aiText(240),
+  level: z.enum(['required', 'preferred']).catch('required')
+})
+
+export const requirementsResponseSchema = z.object({
+  requirements: z.array(requirementSchema).max(25),
+  note: nullableText(300)
+})
+export type RequirementsResponse = z.infer<typeof requirementsResponseSchema>
+
+/** AI: the employer's own listing for each posting found on a job board. */
+export const employerLinksResponseSchema = z.object({
+  links: z
+    .array(z.object({ index: z.number().int().min(1).max(50), url: nullableText(2000) }))
+    .max(50)
+})
+
 export const discoveryResponseSchema = z.object({
   results: z
     .array(
@@ -141,7 +159,8 @@ export const discoveryResponseSchema = z.object({
         listingType: z.enum(['active_posting', 'target_firm']),
         sourceUrl: nullableText(2000),
         description: aiText(1200),
-        deadline: nullableText(40)
+        deadline: nullableText(40),
+        requirements: z.array(requirementSchema).max(12).default([])
       })
     )
     .max(40)
@@ -176,6 +195,42 @@ export const fitCheckResponseSchema = z.object({
   suggestions: z.array(z.string().trim().min(1).max(400)).min(2).max(3)
 })
 export type FitCheckResponse = z.infer<typeof fitCheckResponseSchema>
+
+// --- Cover Letter Workshop (Milestone 4) -------------------------------------------
+
+export const MAX_LETTER_CHARS = 20_000
+
+export const saveLetterSchema = z
+  .object({
+    opportunityId: opportunityIdSchema,
+    content: z.string().max(MAX_LETTER_CHARS, 'That cover letter is too long to save.'),
+    suggestionStatuses: z
+      .array(z.object({ id: z.string().min(1).max(64), status: z.enum(['pending', 'applied', 'dismissed']) }).strict())
+      .max(50)
+      .optional()
+  })
+  .strict()
+
+export const exportFormatSchema = z.enum(['docx', 'pdf'])
+
+/** AI: the rough first draft (REQ-CL-02). */
+export const draftResponseSchema = z.object({
+  letter: z.string().trim().min(200, 'The letter is too short.').max(8000)
+})
+
+/** AI: categorized edit suggestions (REQ-CL-03). */
+export const reviewResponseSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        category: z.enum(SUGGESTION_CATEGORIES),
+        original: z.string().min(1).max(1500),
+        replacement: z.string().max(2000),
+        rationale: z.string().trim().min(1).max(500)
+      })
+    )
+    .max(12)
+})
 
 export function isHttpUrl(value: string): boolean {
   const u = safeUrl(value)

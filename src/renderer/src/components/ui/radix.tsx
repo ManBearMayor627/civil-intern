@@ -207,13 +207,13 @@ export function SelectField({
   id: string
   value: string
   onValueChange: (value: string) => void
-  options: readonly string[]
+  options: readonly (string | { value: string; label: string })[]
   placeholder: string
   /** Adds a first option that clears the selection. */
   noneLabel?: string
 }) {
   return (
-    <SelectPrimitive.Root value={value || (noneLabel ? NONE : undefined)} onValueChange={(v) => onValueChange(v === NONE ? '' : v)}>
+    <SelectPrimitive.Root value={value || (noneLabel ? NONE : '')} onValueChange={(v) => onValueChange(v === NONE ? '' : v)}>
       <SelectPrimitive.Trigger
         id={id}
         className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-[placeholder]:text-muted-foreground"
@@ -230,16 +230,18 @@ export function SelectField({
           className="z-50 max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-background shadow-lg"
         >
           <SelectPrimitive.Viewport className="p-1">
-            {[...(noneLabel ? [NONE] : []), ...options].map((o) => (
+            {[...(noneLabel ? [{ value: NONE, label: noneLabel }] : []), ...options]
+              .map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
+              .map((o) => (
               <SelectPrimitive.Item
-                key={o}
-                value={o}
+                key={o.value}
+                value={o.value}
                 className="relative flex cursor-pointer select-none items-center rounded py-2 pl-8 pr-3 text-sm text-foreground outline-none data-[highlighted]:bg-primary-soft data-[highlighted]:text-primary-soft-foreground"
               >
                 <SelectPrimitive.ItemIndicator className="absolute left-2 inline-flex">
                   <Check aria-hidden="true" className="size-4" />
                 </SelectPrimitive.ItemIndicator>
-                <SelectPrimitive.ItemText>{o === NONE ? noneLabel : o}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
               </SelectPrimitive.Item>
             ))}
           </SelectPrimitive.Viewport>

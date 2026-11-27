@@ -1,6 +1,6 @@
 import * as React from 'react'
-import { Briefcase, Building2, FileInput, Link2 } from 'lucide-react'
-import type { ListingType, MatchLevel, SourceLink } from '@shared/types'
+import { Briefcase, Building2, CircleAlert, CircleCheck, CirclePlus, FileInput, Link2, Link2Off } from 'lucide-react'
+import type { LinkCheck, ListingRequirement, ListingType, MatchLevel, SourceLink } from '@shared/types'
 import { LISTING_LABELS } from '@shared/types'
 import { Badge } from '@/components/ui/primitives'
 import { ExternalLink } from '@/components/ExternalLink'
@@ -37,6 +37,107 @@ export function MatchBadge({ level }: { level: MatchLevel }) {
     <Badge tone={MATCH_TONE[level]} className="px-3 py-1 text-sm">
       {level} match
     </Badge>
+  )
+}
+
+/** Link text that says where the link goes: the firm's own site, or a job board. */
+export function postingLinkLabel(url: string, check: LinkCheck | null | undefined, isFirm: boolean): string {
+  const host = hostname(url)
+  if (isFirm) return `Source (${host})`
+  if (check?.site === 'job_board') return `View on ${host} (job board)`
+  if (check?.site === 'employer' || check?.site === 'ats') return `View posting on ${host}`
+  return `View posting (${host})`
+}
+
+/** One-line result of the live link check. */
+export function LinkStatusNote({ check, className = '' }: { check: LinkCheck | null | undefined; className?: string }) {
+  if (!check) return null
+  const when = formatWhen(check.checkedAt)
+  if (check.status === 'live') {
+    return (
+      <span className={`inline-flex items-center gap-1 text-xs text-success ${className}`}>
+        <CircleCheck aria-hidden="true" className="size-3.5" /> Link checked {when}
+      </span>
+    )
+  }
+  if (check.status === 'unconfirmed') {
+    return (
+      <span className={`inline-flex items-start gap-1 text-xs text-warning ${className}`}>
+        <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" /> Couldn’t confirm this link. {check.reason}
+      </span>
+    )
+  }
+  return (
+    <span className={`inline-flex items-start gap-1 text-xs font-medium text-danger ${className}`}>
+      <Link2Off aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+      {check.status === 'closed' ? 'Posting closed.' : 'Broken link.'} {check.reason}
+    </span>
+  )
+}
+
+/** Required and preferred qualifications from a listing. `limit` shows a compact preview. */
+export function RequirementList({
+  items,
+  limit,
+  headingLevel = 'h3'
+}: {
+  items: ListingRequirement[]
+  limit?: number
+  headingLevel?: 'h3' | 'h4'
+}) {
+  const required = items.filter((r) => r.level === 'required')
+  const preferred = items.filter((r) => r.level === 'preferred')
+  const H = headingLevel
+
+  if (limit !== undefined) {
+    const shown = [...required, ...preferred].slice(0, limit)
+    const more = items.length - shown.length
+    return (
+      <div className="space-y-1.5">
+        <H className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requirements</H>
+        <ul className="space-y-1 text-sm">
+          {shown.map((r) => (
+            <li key={r.text} className="flex gap-2">
+              {r.level === 'required' ? (
+                <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              ) : (
+                <CirclePlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              )}
+              <span>
+                {r.text}
+                {r.level === 'preferred' && <span className="text-muted-foreground"> (preferred)</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {more > 0 && <p className="text-xs text-muted-foreground">+{more} more</p>}
+      </div>
+    )
+  }
+
+  const group = (title: string, list: ListingRequirement[], preferredGroup: boolean) =>
+    list.length > 0 && (
+      <section className="space-y-2">
+        <H className="text-sm font-semibold">{title}</H>
+        <ul className="space-y-1.5 text-sm">
+          {list.map((r) => (
+            <li key={r.text} className="flex gap-2">
+              {preferredGroup ? (
+                <CirclePlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              )}
+              {r.text}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      {group('Required', required, false)}
+      {group('Preferred', preferred, true)}
+    </div>
   )
 }
 

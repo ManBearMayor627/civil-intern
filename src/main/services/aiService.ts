@@ -19,6 +19,7 @@ import type {
   TestConnectionResult
 } from '@shared/types'
 import * as keyStore from './keyStore'
+import { resolveRedirectLinks } from './linkCheck'
 import { getActiveProvider, setActiveProvider } from './settingsService'
 
 const PROVIDER_LABEL: Record<AIProviderId, string> = {
@@ -96,12 +97,18 @@ function anthropicSearchVersion(model: string): 'new' | 'basic' {
   return major > 4 || (major === 4 && minor >= 6) ? 'new' : 'basic'
 }
 
-function webSearchTools(cfg: ResolvedConfig, maxUses: number, variant: 'new' | 'basic'): ToolSet {
+function webSearchTools(
+  cfg: ResolvedConfig,
+  maxUses: number,
+  variant: 'new' | 'basic',
+  blockedDomains?: string[]
+): ToolSet {
   switch (cfg.provider) {
     case 'anthropic': {
       const p = createAnthropic({ apiKey: cfg.apiKey })
+      const args = { maxUses, ...(blockedDomains?.length ? { blockedDomains } : {}) }
       return {
-        web_search: variant === 'new' ? p.tools.webSearch_20260209({ maxUses }) : p.tools.webSearch_20250305({ maxUses })
+        web_search: variant === 'new' ? p.tools.webSearch_20260209(args) : p.tools.webSearch_20250305(args)
       }
     }
     case 'google':
@@ -128,6 +135,8 @@ export async function researchWithWebSearch(opts: {
   system: string
   prompt: string
   maxSearches?: number
+  /** Sites the search must skip (Anthropic only; other providers rely on the prompt). */
+  blockedDomains?: string[]
 }): Promise<ModelInfo & { text: string; sources: SourceLink[] }> {
   const cfg = await resolveActive()
   if (!supportsWebSearch(cfg.provider)) throw webSearchUnavailable()
@@ -137,7 +146,7 @@ export async function researchWithWebSearch(opts: {
       model: createModel(cfg),
       system: opts.system,
       prompt: opts.prompt,
-      tools: webSearchTools(cfg, opts.maxSearches ?? 6, variant),
+      tools: webSearchTools(cfg, opts.maxSearches ?? 6, variant, opts.blockedDomains),
       maxOutputTokens: 8000,
       maxRetries: 1,
       abortSignal: AbortSignal.timeout(240_000)
@@ -157,7 +166,9 @@ export async function researchWithWebSearch(opts: {
     throw toAIServiceError(err, cfg.provider)
   }
 
-  return { provider: cfg.provider, model: cfg.model, text: result.text, sources: collectSources(result.steps) }
+  // Some providers return temporary redirect links; store the real destination instead.
+  const sources = await resolveRedirectLinks(collectSources(result.steps))
+  return { provider: cfg.provider, model: cfg.model, text: result.text, sources }
 }
 
 /**

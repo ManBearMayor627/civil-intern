@@ -2,12 +2,14 @@ import * as React from 'react'
 import {
   ArrowLeft,
   CalendarClock,
+  ClipboardList,
   CheckCircle2,
   FileSearch,
   Gauge,
   Lightbulb,
   Loader2,
   MapPin,
+  PenLine,
   RefreshCw,
   SearchX,
   Trash2,
@@ -19,7 +21,9 @@ import { useApp } from '@/app-context'
 import { call } from '@/lib/api'
 import { providerMeta } from '@/lib/providers'
 import {
+  checkLink,
   clearTask,
+  findRequirements,
   generateDossier,
   removeOpportunity,
   runFitCheck,
@@ -36,8 +40,11 @@ import {
   formatDeadline,
   formatWhen,
   hostname,
+  LinkStatusNote,
   ListingBadge,
+  postingLinkLabel,
   MatchBadge,
+  RequirementList,
   SkeletonCards,
   SourceList
 } from '@/components/research'
@@ -46,12 +53,14 @@ export function OpportunityDetail({
   id,
   backLabel,
   onBack,
-  onGoToProfile
+  onGoToProfile,
+  onWriteLetter
 }: {
   id: string
   backLabel: string
   onBack: () => void
   onGoToProfile: () => void
+  onWriteLetter: () => void
 }) {
   const { opportunities, tasks } = useDiscoverState()
   const { aiConfig } = useApp()
@@ -67,6 +76,12 @@ export function OpportunityDetail({
       .catch(() => setResume(null))
   }, [id])
 
+  // Links saved before link checking existed get checked once when opened (no AI cost).
+  const needsLinkCheck = Boolean(opp?.sourceUrl && !opp.linkCheck)
+  React.useEffect(() => {
+    if (needsLinkCheck) void checkLink(id)
+  }, [id, needsLinkCheck])
+
   if (!opp) {
     return (
       <div className="space-y-4">
@@ -79,6 +94,7 @@ export function OpportunityDetail({
     )
   }
 
+  const linkTask = tasks[taskKeys.link(id)]
   const dossierTask = tasks[taskKeys.dossier(id)]
   const fitTask = tasks[taskKeys.fit(id)]
 
@@ -107,16 +123,53 @@ export function OpportunityDetail({
         </ul>
         <div className="flex flex-wrap items-center gap-4">
           {opp.sourceUrl && (
-            <ExternalLink href={opp.sourceUrl} className="text-sm">
-              {opp.listingType === 'target_firm' ? 'Where we found this firm' : 'View job posting'} (
-              {hostname(opp.sourceUrl)})
-            </ExternalLink>
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <ExternalLink href={opp.sourceUrl} className="text-sm">
+                  {opp.linkCheck && (opp.linkCheck.status === 'broken' || opp.linkCheck.status === 'closed')
+                    ? `Open link anyway (${hostname(opp.sourceUrl)})`
+                    : postingLinkLabel(opp.sourceUrl, opp.linkCheck, opp.listingType === 'target_firm')}
+                </ExternalLink>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    clearTask(taskKeys.link(opp.id))
+                    void checkLink(opp.id)
+                  }}
+                  disabled={linkTask?.status === 'running'}
+                >
+                  {linkTask?.status === 'running' ? (
+                    <Loader2 aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <RefreshCw aria-hidden="true" />
+                  )}
+                  {linkTask?.status === 'running' ? 'Checking…' : 'Check link'}
+                </Button>
+              </div>
+              <div aria-live="polite">
+                {linkTask?.status === 'error' ? (
+                  <span className="text-xs text-danger">{linkTask.message}</span>
+                ) : (
+                  <LinkStatusNote check={opp.linkCheck} />
+                )}
+              </div>
+            </div>
           )}
-          <Button variant="ghost" size="sm" className="ml-auto text-danger" onClick={() => setConfirmRemove(true)}>
+          <Button size="sm" className="ml-auto" onClick={onWriteLetter}>
+            <PenLine aria-hidden="true" /> Write cover letter
+          </Button>
+          <Button variant="ghost" size="sm" className="text-danger" onClick={() => setConfirmRemove(true)}>
             <Trash2 aria-hidden="true" /> Remove
           </Button>
         </div>
       </header>
+
+      <RequirementsSection
+        opp={opp}
+        task={tasks[taskKeys.requirements(id)]}
+        aiReady={aiConfig.isReady}
+      />
 
       {opp.rawDescription && (
         <Card aria-labelledby="desc-heading">
@@ -184,6 +237,88 @@ function TaskError({ task, onRetry, extra }: { task: TaskState | undefined; onRe
         </div>
       </div>
     </Alert>
+  )
+}
+
+// --- Listing requirements ----------------------------------------------------------
+
+const REQ_SOURCE: Record<string, string> = {
+  search: 'From the discovery web search',
+  posting: 'Read from the job posting',
+  description: 'From the job description you saved'
+}
+
+function RequirementsSection({ opp, task, aiReady }: { opp: Opportunity; task: TaskState | undefined; aiReady: boolean }) {
+  const running = task?.status === 'running'
+  const req = opp.requirements
+  const start = () => {
+    clearTask(taskKeys.requirements(opp.id))
+    void findRequirements(opp.id)
+  }
+  const isFirm = opp.listingType === 'target_firm'
+
+  return (
+    <Card aria-labelledby="req-heading" aria-busy={running}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <CardTitle id="req-heading" className="flex items-center gap-2">
+            <ClipboardList aria-hidden="true" className="size-5 text-primary" /> Requirements
+          </CardTitle>
+          <CardDescription>What the listing asks for. Only requirements the posting actually states are shown.</CardDescription>
+        </div>
+        {req && !running && !isFirm && (
+          <Button variant="secondary" size="sm" onClick={start} disabled={!aiReady}>
+            <RefreshCw aria-hidden="true" /> Check again
+          </Button>
+        )}
+      </div>
+
+      <div aria-live="polite">
+        {running && (
+          <div className="space-y-3">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Finding requirements…{' '}
+              <Elapsed startedAt={task.startedAt} />
+            </p>
+            <SkeletonCards count={1} />
+          </div>
+        )}
+        <TaskError task={task} onRetry={start} />
+      </div>
+
+      {!running && !req && (
+        isFirm ? (
+          <p className="text-sm text-muted-foreground">
+            No open posting has been found for this firm yet, so there are no listed requirements. Import the posting when one
+            opens.
+          </p>
+        ) : (
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              {opp.listingType === 'manual'
+                ? 'Pull the requirements out of the job description you saved.'
+                : 'Read the job posting and list its requirements.'}
+            </p>
+            <Button onClick={start} disabled={!aiReady}>
+              <ClipboardList aria-hidden="true" /> Find requirements
+            </Button>
+          </div>
+        )
+      )}
+
+      {!running && req && (
+        <div className="space-y-4">
+          {req.items.length > 0 ? (
+            <RequirementList items={req.items} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{req.note ?? 'No requirements are listed.'}</p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {REQ_SOURCE[req.source]} · {formatWhen(req.extractedAt)}
+          </p>
+        </div>
+      )}
+    </Card>
   )
 }
 

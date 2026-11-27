@@ -3,7 +3,15 @@
  * Lives at module level so long AI requests keep their progress when the user switches views.
  */
 import * as React from 'react'
-import type { DiscoveryInput, DiscoveryRun, ManualImportInput, Opportunity } from '@shared/types'
+import type {
+  CoverLetter,
+  DiscoveryInput,
+  DiscoveryRun,
+  DraftResult,
+  ManualImportInput,
+  Opportunity,
+  ReviewResult
+} from '@shared/types'
 import { ApiError, call, errorMessage } from '@/lib/api'
 
 export type TaskState =
@@ -15,9 +23,24 @@ interface State {
   lastRun: DiscoveryRun | null
   loadError: string | null
   tasks: Record<string, TaskState | undefined>
+  /** Cover letters by opportunity id; undefined = not loaded yet, null = none saved. */
+  letters: Record<string, CoverLetter | null | undefined>
+  /** Bumped whenever a letter's text is replaced from outside the editor (load, AI draft). */
+  letterRev: Record<string, number>
+  lastDraft: Record<string, DraftResult | undefined>
+  lastReview: Record<string, ReviewResult | undefined>
 }
 
-let state: State = { opportunities: null, lastRun: null, loadError: null, tasks: {} }
+let state: State = {
+  opportunities: null,
+  lastRun: null,
+  loadError: null,
+  tasks: {},
+  letters: {},
+  letterRev: {},
+  lastDraft: {},
+  lastReview: {}
+}
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<State>): void {
@@ -37,7 +60,11 @@ export function useDiscoverState(): State {
 export const taskKeys = {
   discovery: 'discovery',
   dossier: (id: string) => `dossier:${id}`,
-  fit: (id: string) => `fit:${id}`
+  fit: (id: string) => `fit:${id}`,
+  draft: (id: string) => `draft:${id}`,
+  requirements: (id: string) => `req:${id}`,
+  link: (id: string) => `link:${id}`,
+  review: (id: string) => `review:${id}`
 }
 
 function setTask(key: string, task: TaskState | undefined): void {
@@ -124,6 +151,64 @@ export async function removeOpportunity(id: string): Promise<void> {
 
 export function generateDossier(id: string): Promise<boolean> {
   return runTask(taskKeys.dossier(id), () => call(window.api.opportunities.generateDossier(id)), upsert)
+}
+
+// --- Cover letters (Milestone 4) ---------------------------------------------------
+
+function putLetter(id: string, letter: CoverLetter | null, replaceText: boolean): void {
+  set({
+    letters: { ...state.letters, [id]: letter },
+    letterRev: replaceText ? { ...state.letterRev, [id]: (state.letterRev[id] ?? 0) + 1 } : state.letterRev
+  })
+}
+
+export async function loadLetter(id: string): Promise<void> {
+  if (state.letters[id] !== undefined) return
+  try {
+    putLetter(id, await call(window.api.coverLetters.get(id)), true)
+  } catch {
+    putLetter(id, null, true)
+  }
+}
+
+/** Records an autosave result without touching the editor's text. */
+export function storeSavedLetter(letter: CoverLetter): void {
+  putLetter(letter.opportunityId, letter, false)
+}
+
+export function generateDraft(id: string): Promise<boolean> {
+  return runTask(taskKeys.draft(id), () => call(window.api.coverLetters.generateDraft(id)), (r) => {
+    putLetter(id, r.letter, true)
+    set({ lastDraft: { ...state.lastDraft, [id]: r } })
+    void refreshOpportunity(id)
+  })
+}
+
+export function reviewLetter(id: string): Promise<boolean> {
+  return runTask(taskKeys.review(id), () => call(window.api.coverLetters.review(id)), (r) => {
+    putLetter(id, r.letter, false)
+    set({ lastReview: { ...state.lastReview, [id]: r } })
+  })
+}
+
+export function dismissDraftNotice(id: string): void {
+  set({ lastDraft: { ...state.lastDraft, [id]: undefined } })
+}
+
+async function refreshOpportunity(id: string): Promise<void> {
+  try {
+    upsert(await call(window.api.opportunities.get(id)))
+  } catch {
+    // Not critical: the status badge refreshes next time the list loads.
+  }
+}
+
+export function checkLink(id: string): Promise<boolean> {
+  return runTask(taskKeys.link(id), () => call(window.api.opportunities.checkLink(id)), upsert)
+}
+
+export function findRequirements(id: string): Promise<boolean> {
+  return runTask(taskKeys.requirements(id), () => call(window.api.opportunities.findRequirements(id)), upsert)
 }
 
 export function runFitCheck(id: string): Promise<boolean> {

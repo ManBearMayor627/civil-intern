@@ -12,31 +12,29 @@ import type {
   DiscoveryRun,
   FirmDossier,
   FitCheck,
+  ListingRequirement,
+  LinkCheck,
   ManualImportInput,
   Opportunity,
+  OpportunityRequirements,
   SourceLink
 } from '@shared/types'
 import { SUB_DISCIPLINES } from '@shared/types'
-import { discoveryResponseSchema, dossierResponseSchema, fitCheckResponseSchema } from '@shared/schemas'
+import {
+  type DiscoveryResponse,
+  discoveryResponseSchema,
+  dossierResponseSchema,
+  employerLinksResponseSchema,
+  fitCheckResponseSchema,
+  requirementsResponseSchema
+} from '@shared/schemas'
 import * as ai from './aiService'
 import { AppFailure } from './errors'
+import { once } from './inflight'
+import { checkLink, checkLinks, JOB_BOARD_HOSTS } from './linkCheck'
 import * as store from './opportunityService'
 import { getDocument } from './profileService'
 import { getActiveProvider } from './settingsService'
-
-// --- Duplicate-submission guard (REQ-DISC-02) --------------------------------------
-
-const inFlight = new Set<string>()
-
-async function once<T>(key: string, label: string, fn: () => Promise<T>): Promise<T> {
-  if (inFlight.has(key)) throw new ai.AIServiceError('busy', `${label} is already running. Wait for it to finish.`)
-  inFlight.add(key)
-  try {
-    return await fn()
-  } finally {
-    inFlight.delete(key)
-  }
-}
 
 // --- Citation verification ---------------------------------------------------------
 
@@ -61,38 +59,46 @@ function canonical(value: string): string | null {
 }
 
 /**
- * Accepts a URL only if the provider's search tool returned that page, or another page on the
- * same site. (Some providers return redirect links titled with the site's domain, so
- * domain-like titles count as well.)
+ * Ties AI-written URLs to the pages the provider's search tool actually returned.
+ * Postings and projects must match a returned page exactly: a real domain with an invented
+ * path (the usual way an AI link goes wrong) is rejected.
  */
 class SourceVerifier {
   private exact = new Map<string, string>()
-  private hosts = new Set<string>()
+  private hosts = new Map<string, string>()
 
   constructor(sources: SourceLink[]) {
     for (const s of sources) {
       const c = canonical(s.url)
       if (c) this.exact.set(c, s.url)
       const h = hostOf(s.url)
-      if (h) this.hosts.add(h)
+      if (h) this.hosts.set(h, new URL(s.url).origin)
+      // Redirect-style sources are titled with the site's domain.
       const t = s.title?.trim().toLowerCase().replace(/^www\./, '')
-      if (t && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t)) this.hosts.add(t)
+      if (t && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t) && !this.hosts.has(t)) this.hosts.set(t, `https://${t}`)
     }
   }
 
-  /** Returns the URL to store, or null if it can't be tied to the search results. */
+  /** The returned source URL that `url` refers to, or null if the search never returned it. */
   verify(url: string | null): string | null {
     if (!url) return null
     const c = canonical(url)
-    if (c && this.exact.has(c)) return this.exact.get(c) ?? null
+    return c ? (this.exact.get(c) ?? null) : null
+  }
+
+  /** For a firm's website: the home page of a site the search returned, never an invented path. */
+  siteRoot(url: string | null): string | null {
+    if (!url) return null
     const h = hostOf(url)
     if (!h) return null
-    for (const known of this.hosts) {
-      if (h === known || h.endsWith(`.${known}`) || known.endsWith(`.${h}`)) return url
+    for (const [known, origin] of this.hosts) {
+      if (h === known || h.endsWith(`.${known}`) || known.endsWith(`.${h}`)) return `${origin}/`
     }
     return null
   }
 }
+
+const isDeadLink = (c: LinkCheck | undefined) => c?.status === 'broken' || c?.status === 'closed'
 
 function formatSources(sources: SourceLink[]): string {
   if (sources.length === 0) return '(The search returned no pages.)'
@@ -123,7 +129,7 @@ const UNTRUSTED_NOTE =
 // --- Discovery (REQ-DISC-01, -03, -08) ---------------------------------------------
 
 const discoveryResearchSystem = () => `You are a research assistant helping a civil engineering undergraduate find Summer 2027 internships. Today is ${today()}.
-Use web search to find real, current information. Report only what the search results show. Never invent companies, postings, deadlines or URLs. For every item, give the exact URL of the page where you found it.`
+Use web search to find real, current information. Report only what the search results show. Never invent companies, postings, deadlines or URLs. For every item, give the exact URL of the page where you found it, copied from the search result. Never construct or guess a URL.`
 
 export async function runDiscovery(input: DiscoveryInput): Promise<DiscoveryRun> {
   return once('discovery', 'A discovery search', async () => {
@@ -138,7 +144,7 @@ export async function runDiscovery(input: DiscoveryInput): Promise<DiscoveryRun>
       prompt: `Locations: ${places}
 Civil engineering sub-disciplines: ${disciplines}
 
-1. Find currently open Summer 2027 civil engineering internship postings (or co-ops) in or near these locations that fit these sub-disciplines. Prefer the employer's own careers page or the posting itself. For each, note the company, role title, location, sub-discipline, application deadline if one is stated, and the posting URL.
+1. Find currently open Summer 2027 civil engineering internship postings (or co-ops) in or near these locations that fit these sub-disciplines. Give the URL of the specific posting page, preferably on the employer's own careers site or its applicant-tracking system (Workday, Greenhouse, Lever, iCIMS, Taleo, SuccessFactors). Use a job board (Indeed, LinkedIn, Zapply, Handshake…) only when you can't find the employer's own listing. Never give a search-results page or a general careers home page. Skip postings that say they are closed. For each, note the company, role title, location, sub-discipline, application deadline if one is stated, the posting URL, and the requirements or qualifications the posting lists (for example class standing, major, GPA minimum, software, certifications, work authorization, driver's license), marking which are preferred rather than required.
 2. Find notable civil engineering firms with offices in or near these locations that do work in these sub-disciplines and are likely to hire interns, even if no posting is open yet. For each, note the firm, the nearest office location, its relevant sub-discipline, one sentence on what it does there, and the URL you found it on.
 
 Aim for up to 10 postings and up to 10 firms. Skip anything you cannot tie to a search result.`
@@ -151,9 +157,10 @@ Aim for up to 10 postings and up to 10 firms. Skip anything you cannot tie to a 
 Rules:
 - Include only companies and postings that appear in the research notes. Do not add any from memory.
 - listingType is "active_posting" only for a specific, currently open Summer 2027 internship or co-op posting. Use "target_firm" for firms without a confirmed open posting; for those, set roleTitle to "Summer 2027 internship (no posting found yet)".
-- sourceUrl must be copied exactly from the numbered source list. If no listed source supports the item, use null.
+- sourceUrl must be copied character-for-character from the numbered source list. Never edit, shorten or construct a URL. For active_posting it must be the page of that specific posting; if no listed source is that page, use null.
 - subDiscipline must be exactly one of: ${SUB_DISCIPLINES.join(', ')}; or null.
 - deadline is YYYY-MM-DD only if the notes state one; otherwise null.
+- requirements: only for active_posting, the requirements the notes say that posting lists, each with level "required" or "preferred" (use "preferred" for preferred, a plus, nice to have). Use an empty array for target firms or when the notes list none. Never add typical requirements the notes don't state.
 - description: one or two plain sentences on the role or the firm's local work.`,
       prompt: `Locations searched: ${places}
 Sub-disciplines: ${disciplines}
@@ -167,15 +174,56 @@ ${formatSources(research.sources)}`
     })
 
     const verifier = new SourceVerifier(research.sources)
+
+    // Open every candidate link and drop the ones that lead nowhere.
+    const results = structured.data.results
+    const candidates = results
+      .map((r) => ({ r, url: verifier.verify(r.sourceUrl) }))
+      .filter((c): c is { r: (typeof c)['r']; url: string } => c.url !== null)
+    const checks = await checkLinks(
+      candidates.map((c) => ({
+        url: c.url,
+        company: c.r.companyName,
+        role: c.r.roleTitle,
+        kind: c.r.listingType === 'active_posting' ? ('posting' as const) : ('page' as const)
+      }))
+    )
+
+    // Postings without a live link on the firm's own site: look for the employer's listing.
+    const needsDirect = results.filter((r) => {
+      if (r.listingType !== 'active_posting') return false
+      const url = verifier.verify(r.sourceUrl)
+      const c = url ? checks.get(url) : undefined
+      if (c?.status === 'closed') return false
+      return !c || isDeadLink(c) || !(c.site === 'employer' || c.site === 'ats')
+    })
+    const direct = await findEmployerListings(needsDirect.slice(0, 8))
+
     const seen = new Set<string>()
     let unverified = 0
+    let broken = 0
+    let directCount = 0
     const items: DiscoveredItem[] = []
-    for (const r of structured.data.results) {
-      const verifiedUrl = verifier.verify(r.sourceUrl)
+    for (const r of results) {
+      let verifiedUrl = verifier.verify(r.sourceUrl)
+      let linkCheck = verifiedUrl ? (checks.get(verifiedUrl) ?? null) : null
       let listingType = r.listingType
       let roleTitle = r.roleTitle
+      const better = direct.get(r)
+      if (better) {
+        verifiedUrl = better.url
+        linkCheck = better.check
+        directCount++
+      }
+      const dead = verifiedUrl !== null && isDeadLink(linkCheck ?? undefined)
+      if (dead) {
+        broken++
+        if (listingType === 'active_posting' && linkCheck?.status === 'closed') continue // posting closed: drop it
+        verifiedUrl = null
+        linkCheck = null
+      }
       if (!verifiedUrl) {
-        unverified++
+        if (!dead) unverified++
         // A posting we can't link to a real search result is shown as a firm lead instead.
         if (listingType === 'active_posting') {
           listingType = 'target_firm'
@@ -193,8 +241,10 @@ ${formatSources(research.sources)}`
         subDiscipline: normalizeDiscipline(r.subDiscipline),
         listingType,
         sourceUrl: verifiedUrl,
+        linkCheck,
         description: r.description,
         deadline: listingType === 'active_posting' ? normalizeDeadline(r.deadline) : null,
+        requirements: listingType === 'active_posting' ? cleanRequirements(r.requirements) : [],
         savedOpportunityId: store.findOpportunity(r.companyName, roleTitle)?.id ?? null
       })
     }
@@ -205,6 +255,8 @@ ${formatSources(research.sources)}`
       items,
       sources: research.sources,
       unverifiedCount: unverified,
+      brokenLinkCount: broken,
+      directLinkCount: directCount,
       provider: structured.provider,
       model: structured.model,
       searchedAt: new Date().toISOString()
@@ -212,6 +264,65 @@ ${formatSources(research.sources)}`
     store.saveLastDiscovery(run)
     return run
   })
+}
+
+type DiscoveryResult = DiscoveryResponse['results'][number]
+
+/**
+ * Second search pass for postings that were only found on job boards (or not linked at all):
+ * search with job boards excluded for the same listing on the firm's careers site or its
+ * applicant-tracking system. Only exact search-result URLs that pass the live check are used.
+ */
+async function findEmployerListings(
+  postings: DiscoveryResult[]
+): Promise<Map<DiscoveryResult, { url: string; check: LinkCheck }>> {
+  const found = new Map<DiscoveryResult, { url: string; check: LinkCheck }>()
+  if (postings.length === 0) return found
+
+  const list = postings.map((p, i) => `${i + 1}. ${p.companyName} — ${p.roleTitle}${p.city ? ` — ${p.city}` : ''}`).join('\n')
+  let research: Awaited<ReturnType<typeof ai.researchWithWebSearch>>
+  try {
+    research = await ai.researchWithWebSearch({
+      system: `You find internship postings on employers' own websites. Today is ${today()}. Report only URLs that appear in your search results; never construct or guess a URL.`,
+      maxSearches: Math.min(10, postings.length * 2),
+      blockedDomains: JOB_BOARD_HOSTS,
+      prompt: `For each internship below, find the same posting on the employer's own careers website or its applicant-tracking system (for example Workday, Greenhouse, Lever, iCIMS, Taleo, SuccessFactors or Oracle). Do not use job boards or aggregators such as Indeed, LinkedIn, Zapply, Handshake, Glassdoor or ZipRecruiter.
+
+${list}
+
+For each one, give its number and the exact URL of that specific job's page, copied from your search results. If you can't find that specific posting on the employer's own site, write "not found" for it. A general careers page doesn't count.`
+    })
+  } catch {
+    return found // keep the original links; this pass is a best-effort improvement
+  }
+
+  let links: { index: number; url: string | null }[]
+  try {
+    const s = await ai.generateStructured({
+      schema: employerLinksResponseSchema,
+      label: 'employer links',
+      system: `You turn research notes into a list of employer job-page URLs. ${UNTRUSTED_NOTE}
+- index is the posting's number.
+- url must be copied character-for-character from the numbered source list, and must be the page of that specific posting on the employer's site or its applicant-tracking system. Otherwise use null.`,
+      prompt: `Postings:\n${list}\n\n<research_notes>\n${clip(research.text, 20_000)}\n</research_notes>\n\nSources returned by the web search:\n${formatSources(research.sources)}`
+    })
+    links = s.data.links
+  } catch {
+    return found
+  }
+
+  const verifier = new SourceVerifier(research.sources)
+  const picks = links
+    .map((l) => ({ posting: postings[l.index - 1], url: verifier.verify(l.url) }))
+    .filter((p): p is { posting: DiscoveryResult; url: string } => Boolean(p.posting && p.url))
+  const checks = await checkLinks(picks.map((p) => ({ url: p.url, company: p.posting.companyName, role: p.posting.roleTitle, kind: 'posting' as const })))
+  for (const p of picks) {
+    const check = checks.get(p.url)
+    if (!check || isDeadLink(check) || check.status === 'closed') continue
+    const own = check.site === 'employer' || check.site === 'ats' || (check.site === 'other' && check.status === 'live')
+    if (own && !found.has(p.posting)) found.set(p.posting, { url: p.url, check })
+  }
+  return found
 }
 
 export function saveDiscovered(key: string): Opportunity {
@@ -234,14 +345,115 @@ export function saveDiscovered(key: string): Opportunity {
       subDiscipline: item.subDiscipline,
       listingType: item.listingType,
       sourceUrl: item.sourceUrl,
+      linkCheck: item.linkCheck ?? null,
       rawDescription: item.description,
-      deadline: item.deadline
+      deadline: item.deadline,
+      requirements: item.requirements?.length
+        ? { items: item.requirements, source: 'search', note: null, extractedAt: run.searchedAt }
+        : null
     })
   store.saveLastDiscovery({
     ...run,
     items: run.items.map((i) => (i.key === key ? { ...i, savedOpportunityId: opp.id } : i))
   })
   return opp
+}
+
+// --- Listing requirements ----------------------------------------------------------
+
+function cleanRequirements(items: ListingRequirement[]): ListingRequirement[] {
+  const seen = new Set<string>()
+  const out: ListingRequirement[] = []
+  for (const r of items) {
+    const text = r.text.replace(/^[-•*\s]+/, '').trim()
+    const key = text.toLowerCase()
+    if (!text || seen.has(key)) continue
+    seen.add(key)
+    out.push({ text, level: r.level })
+  }
+  // Required first, keeping the posting's order within each group.
+  return [...out.filter((r) => r.level === 'required'), ...out.filter((r) => r.level === 'preferred')]
+}
+
+const REQUIREMENTS_RULES = `List every requirement and qualification the posting states: education and class standing, major, GPA minimum, software, technical skills, certifications or exams, work authorization or citizenship, driver's license, physical or field-work requirements, availability dates and location.
+- level is "preferred" for anything described as preferred, desired, a plus or nice to have; otherwise "required".
+- Keep each requirement short and close to the posting's wording.
+- Never add requirements the posting doesn't state, even typical ones. If it lists none, return an empty array and explain in note.`
+
+export async function findRequirements(id: string): Promise<Opportunity> {
+  return once(`req:${id}`, 'Finding requirements for this opportunity', async () => {
+    const opp = store.getOpportunity(id)
+    const provider = getActiveProvider()
+    const canSearch = provider !== null && ai.supportsWebSearch(provider)
+    const description = opp.rawDescription?.trim() ?? ''
+    const save = (r: Omit<OpportunityRequirements, 'extractedAt'>) =>
+      store.saveRequirements(id, { ...r, extractedAt: new Date().toISOString() })
+
+    // A pasted posting is the most complete source; use it directly.
+    const fromDescription = async (source: OpportunityRequirements['source']) => {
+      const s = await ai.generateStructured({
+        schema: requirementsResponseSchema,
+        label: 'requirements',
+        system: `You extract the requirements from an internship posting. ${UNTRUSTED_NOTE}\n${REQUIREMENTS_RULES}`,
+        prompt: `Role: ${opp.roleTitle} at ${opp.companyName}\n\n<job_description>\n${clip(description, 20_000)}\n</job_description>`
+      })
+      const items = cleanRequirements(s.data.requirements)
+      return save({ items, source, note: items.length ? null : (s.data.note ?? 'The description doesn’t list any requirements.') })
+    }
+
+    if (opp.listingType === 'manual' && description.length >= 80) return fromDescription('description')
+
+    if (opp.listingType === 'target_firm') {
+      return save({
+        items: [],
+        source: 'search',
+        note: 'No open posting has been found for this firm yet, so there are no listed requirements. Import the posting when one opens.'
+      })
+    }
+
+    if (opp.sourceUrl && canSearch) {
+      const research = await ai.researchWithWebSearch({
+        system: `You read internship postings for a civil engineering student. Today is ${today()}. Report only what the posting itself says.`,
+        maxSearches: 3,
+        prompt: `Find this job posting and report everything it lists under requirements, qualifications, or preferred qualifications, quoting closely.
+Posting URL: ${opp.sourceUrl}
+Role: ${opp.roleTitle} at ${opp.companyName}
+If you can't find this specific posting, say so plainly and list nothing.`
+      })
+      const postingSeen = new SourceVerifier(research.sources).verify(opp.sourceUrl) !== null
+      if (postingSeen) {
+        const s = await ai.generateStructured({
+          schema: requirementsResponseSchema,
+          label: 'requirements',
+          system: `You turn research notes about one internship posting into a requirements list. ${UNTRUSTED_NOTE}\nUse only requirements the notes attribute to this posting.\n${REQUIREMENTS_RULES}`,
+          prompt: `Role: ${opp.roleTitle} at ${opp.companyName}\nPosting URL: ${opp.sourceUrl}\n\n<research_notes>\n${clip(research.text, 20_000)}\n</research_notes>`
+        })
+        const items = cleanRequirements(s.data.requirements)
+        return save({
+          items,
+          source: 'posting',
+          note: items.length ? null : (s.data.note ?? 'The posting doesn’t list specific requirements.')
+        })
+      }
+    }
+
+    if (description.length >= 200) return fromDescription('description')
+
+    return save({
+      items: [],
+      source: 'posting',
+      note: canSearch
+        ? 'CivilIntern couldn’t open this posting to check its requirements. Paste the full description with Manual / Handshake Import to extract them.'
+        : 'Without web search, requirements can only come from a pasted job description. Add one with Manual / Handshake Import.'
+    })
+  })
+}
+
+/** Requirements as plain lines for other prompts (fit check, cover letters). */
+export function requirementsText(opp: Opportunity): string | null {
+  const items = opp.requirements?.items ?? []
+  if (!items.length) return null
+  return items.map((r) => `- ${r.text}${r.level === 'preferred' ? ' (preferred)' : ''}`).join('\n')
 }
 
 // --- Manual / Handshake import (REQ-DISC-05) ---------------------------------------
@@ -256,6 +468,23 @@ export function createManual(input: ManualImportInput): Opportunity {
     sourceUrl: input.sourceUrl?.trim() || null,
     rawDescription: input.description?.trim() || null,
     deadline: input.deadline || null
+  })
+}
+
+// --- Link re-check -----------------------------------------------------------------
+
+export async function recheckLink(id: string): Promise<Opportunity> {
+  return once(`link:${id}`, 'A link check for this opportunity', async () => {
+    const opp = store.getOpportunity(id)
+    if (!opp.sourceUrl) throw new AppFailure('validation', 'This opportunity has no link to check.')
+    return store.saveLinkCheck(
+      id,
+      await checkLink(opp.sourceUrl, {
+        company: opp.companyName,
+        role: opp.roleTitle,
+        kind: opp.listingType === 'target_firm' ? 'page' : 'posting'
+      })
+    )
   })
 }
 
@@ -317,15 +546,16 @@ ${formatSources(research.sources)}`
     })
 
     const verifier = new SourceVerifier(research.sources)
-    const projects = structured.data.projects
+    const matched = structured.data.projects
       .map((p) => ({ ...p, sourceUrl: verifier.verify(p.sourceUrl) }))
       .filter((p): p is typeof p & { sourceUrl: string } => p.sourceUrl !== null)
-      .slice(0, 4)
+    const projectChecks = await checkLinks(matched.map((p) => ({ url: p.sourceUrl })))
+    const projects = matched.filter((p) => !isDeadLink(projectChecks.get(p.sourceUrl))).slice(0, 4)
 
     const dossier: FirmDossier = {
       firmName: opp.companyName,
       overview: structured.data.overview,
-      website: verifier.verify(structured.data.website),
+      website: verifier.siteRoot(structured.data.website),
       officeLocations: structured.data.officeLocations,
       specialties: structured.data.specialties,
       technicalSkills: structured.data.technicalSkills,
@@ -401,6 +631,7 @@ export async function runFitCheck(id: string): Promise<Opportunity> {
         })
       : null
 
+    const reqs = requirementsText(opp)
     const structured = await ai.generateStructured({
       schema: fitCheckResponseSchema,
       label: 'fit check',
@@ -413,7 +644,7 @@ Rules:
 - suggestions: 2 or 3 concrete ways to re-emphasize, reorder, quantify or reword what is already in the resume for this opportunity. Never suggest claiming anything the resume doesn't support. If a gap can't be closed honestly, suggest how to frame related experience, or note it as something to learn.
 - summary: two sentences, encouraging but honest.`,
       prompt: `Opportunity: ${opp.roleTitle} at ${opp.companyName}${opp.city ? ` (${opp.city})` : ''}
-${opp.rawDescription ? `\n<job_description>\n${clip(opp.rawDescription, 15_000)}\n</job_description>\n` : ''}${dossierText ? `\n<dossier>\n${dossierText}\n</dossier>\n` : ''}
+${opp.rawDescription ? `\n<job_description>\n${clip(opp.rawDescription, 15_000)}\n</job_description>\n` : ''}${reqs ? `\nListed requirements:\n${reqs}\n` : ''}${dossierText ? `\n<dossier>\n${dossierText}\n</dossier>\n` : ''}
 <resume>
 ${clip(resume.extractedText, 30_000)}
 </resume>`

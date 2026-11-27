@@ -76,5 +76,13 @@ export const MIGRATIONS: string[] = [
   );
 
   INSERT INTO user_profile (id) VALUES (1);
+  `,
+  // 2: listing requirements extracted from postings (not in SPEC §4; JSON like dossier_json).
+  `
+  ALTER TABLE opportunities ADD COLUMN requirements_json TEXT;
+  `,
+  // 3: result of the last live check of source_url.
+  `
+  ALTER TABLE opportunities ADD COLUMN link_check_json TEXT;
   `
 ]
