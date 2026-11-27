@@ -1,0 +1,104 @@
+# Builds the Windows installer from the tagged commit on a GitHub-hosted runner, signs it
+# through SignPath Foundation (once the project is approved), and publishes a GitHub Release.
+#
+# Release a new version:
+#   1. Bump "version" in package.json and commit.
+#   2. git tag v<version> && git push origin v<version>
+#
+# Signing turns on automatically when the repository variable SIGNPATH_ORGANIZATION_ID and
+# the secret SIGNPATH_API_TOKEN are set (Settings -> Secrets and variables -> Actions).
+# Until then, the installer is published unsigned.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $version"
+            exit 1
+          fi
+
+      # Install scripts are skipped: better-sqlite3 ships prebuilt N-API binaries, and
+      # electron-builder downloads its own Electron.
+      - run: npm ci --ignore-scripts
+
+      - run: npm run lint
+
+      # Typecheck + build, then package without publishing.
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+
+      - name: Upload unsigned installer
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: CivilIntern-Setup-unsigned
+          path: dist/CivilIntern-Setup.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath Foundation
+        id: sign
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'civil-intern' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'initial' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Each request is approved by hand in SignPath; allow up to 2 hours.
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed
+
+      - name: Choose the installer to publish
+        shell: bash
+        run: |
+          mkdir -p release
+          if [ -f signed/CivilIntern-Setup.exe ]; then
+            cp signed/CivilIntern-Setup.exe release/
+            echo "Publishing the SIGNED installer."
+          else
+            cp dist/CivilIntern-Setup.exe release/
+            echo "::warning::Publishing an UNSIGNED installer (SignPath isn't configured yet)."
+          fi
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/CivilIntern-Setup.exe \
+            --title "CivilIntern ${GITHUB_REF_NAME#v}" \
+            --generate-notes
+
+      - name: Keep the installer as a build artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: CivilIntern-Setup
+          path: release/CivilIntern-Setup.exe

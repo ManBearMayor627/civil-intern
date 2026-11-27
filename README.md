@@ -33,7 +33,7 @@ CivilIntern never invents experience, coursework, GPAs, certifications, or softw
 
 1. [**Download CivilIntern-Setup.exe**](https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe). This link always gets the newest version.
 2. Open the file you downloaded.
-3. Windows may show **"Windows protected your PC"**, because the app isn't code-signed yet. Click **More info**, then **Run anyway**.
+3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. (Code signing is being set up; see [Code signing](#code-signing).)
 4. Follow the installer. You can choose the install folder.
 5. Open **CivilIntern** from the desktop shortcut or the Start menu.
 
@@ -93,3 +93,13 @@ npm run dev          # run the app in development mode
 Electron, React, TypeScript, Tailwind CSS, Radix UI, SQLite (`better-sqlite3`), the Vercel AI SDK (Anthropic, Google, OpenAI and OpenAI-compatible providers), Zod, `unpdf` and `mammoth` for document import, and `docx` for Word export.
 
 All database access, file handling and AI calls run in Electron's main process; the window has no direct access to Node.js or your API keys. See [`SPEC.md`](SPEC.md) for the full requirements and database schema.
+
+## Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows installers are built by GitHub Actions directly from this repository and signed through SignPath Foundation. Signing is pending approval; until it's active, installers are unsigned and Windows shows a SmartScreen warning. See the [code signing policy](CODE_SIGNING_POLICY.md), which includes the privacy policy.
+
+## License
+
+[MIT](LICENSE)
