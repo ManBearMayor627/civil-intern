@@ -1,6 +1,6 @@
 import * as React from 'react'
-import { AlertDialog as AD, Checkbox as CheckboxPrimitive, RadioGroup, Tabs as TabsPrimitive } from 'radix-ui'
-import { Check } from 'lucide-react'
+import { AlertDialog as AD, Checkbox as CheckboxPrimitive, RadioGroup, Select as SelectPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
+import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
@@ -145,5 +145,106 @@ export function CheckboxField({
         {label}
       </label>
     </div>
+  )
+}
+
+// ---- Confirm dialog ---------------------------------------------------------------
+
+/** Two-button confirmation. Escape or Cancel closes it; focus returns to the trigger. */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  destructive = false
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description: React.ReactNode
+  confirmLabel: string
+  onConfirm: () => void
+  destructive?: boolean
+}) {
+  return (
+    <AD.Root open={open} onOpenChange={onOpenChange}>
+      <AD.Portal>
+        <AD.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
+          <AD.Title className="text-lg font-semibold">{title}</AD.Title>
+          <AD.Description className="mt-2 text-sm text-muted-foreground">{description}</AD.Description>
+          <div className="mt-6 flex justify-end gap-3">
+            <AD.Cancel asChild>
+              <Button variant="secondary">Cancel</Button>
+            </AD.Cancel>
+            <AD.Action asChild>
+              <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
+                {confirmLabel}
+              </Button>
+            </AD.Action>
+          </div>
+        </AD.Content>
+      </AD.Portal>
+    </AD.Root>
+  )
+}
+
+// ---- Select -----------------------------------------------------------------------
+
+const NONE = '__none__'
+
+/** Labelled single select. An empty string value means "no selection". */
+export function SelectField({
+  id,
+  value,
+  onValueChange,
+  options,
+  placeholder,
+  noneLabel
+}: {
+  id: string
+  value: string
+  onValueChange: (value: string) => void
+  options: readonly string[]
+  placeholder: string
+  /** Adds a first option that clears the selection. */
+  noneLabel?: string
+}) {
+  return (
+    <SelectPrimitive.Root value={value || (noneLabel ? NONE : undefined)} onValueChange={(v) => onValueChange(v === NONE ? '' : v)}>
+      <SelectPrimitive.Trigger
+        id={id}
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-[placeholder]:text-muted-foreground"
+      >
+        <SelectPrimitive.Value placeholder={placeholder} />
+        <SelectPrimitive.Icon>
+          <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          position="popper"
+          sideOffset={4}
+          className="z-50 max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-background shadow-lg"
+        >
+          <SelectPrimitive.Viewport className="p-1">
+            {[...(noneLabel ? [NONE] : []), ...options].map((o) => (
+              <SelectPrimitive.Item
+                key={o}
+                value={o}
+                className="relative flex cursor-pointer select-none items-center rounded py-2 pl-8 pr-3 text-sm text-foreground outline-none data-[highlighted]:bg-primary-soft data-[highlighted]:text-primary-soft-foreground"
+              >
+                <SelectPrimitive.ItemIndicator className="absolute left-2 inline-flex">
+                  <Check aria-hidden="true" className="size-4" />
+                </SelectPrimitive.ItemIndicator>
+                <SelectPrimitive.ItemText>{o === NONE ? noneLabel : o}</SelectPrimitive.ItemText>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
   )
 }

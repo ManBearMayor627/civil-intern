@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { AI_PROVIDERS, SUB_DISCIPLINES } from './types'
 
-// Validation for everything that crosses the IPC boundary into Main.
-// AI response schemas (firms, dossiers, fit checks, suggestions) are added in later milestones.
+// Validation for everything that crosses the IPC boundary into Main, and for every
+// structured AI response before it is saved or rendered (see CLAUDE.md).
 
 export const themeSchema = z.enum(['light', 'dark', 'system'])
 export const textScaleSchema = z.union([z.literal(100), z.literal(115), z.literal(125)])
@@ -76,6 +76,111 @@ export const saveDocumentTextSchema = z
     originalFilename: z.string().max(260).nullable().optional()
   })
   .strict()
+
+// --- Discovery, dossiers & fit check (Milestone 3): IPC inputs ----------------------
+
+export const opportunityIdSchema = z.string().uuid('Unknown opportunity.')
+export const discoveryKeySchema = z.string().min(1).max(64)
+
+export const discoveryInputSchema = z
+  .object({
+    cities: z.array(targetCitySchema).min(1, 'Choose at least one city or town.').max(10, 'Search up to 10 locations at a time.'),
+    subDisciplines: z
+      .array(z.enum(SUB_DISCIPLINES))
+      .min(1, 'Choose at least one sub-discipline.')
+      .max(SUB_DISCIPLINES.length)
+  })
+  .strict()
+
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((v) => v === '' || isHttpUrl(v), 'Job links must start with http:// or https://.')
+
+export const manualImportSchema = z
+  .object({
+    companyName: z.string().trim().min(1, 'Enter the company name.').max(160),
+    roleTitle: z.string().trim().min(1, 'Enter the role title.').max(160),
+    city: shortText(120).optional(),
+    subDiscipline: z.union([z.literal(''), z.enum(SUB_DISCIPLINES)]).optional(),
+    sourceUrl: optionalHttpUrl.optional(),
+    description: z.string().trim().max(50_000, 'That job description is too long.').optional(),
+    deadline: z
+      .union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.')])
+      .optional()
+  })
+  .strict()
+  .refine((v) => Boolean(v.sourceUrl) || Boolean(v.description), {
+    message: 'Add the job link, paste the job description, or both.',
+    path: ['description']
+  })
+
+// --- AI response schemas (REQ-DISC-08): validated before anything is saved or shown --
+
+const aiText = (max: number) => z.string().trim().min(1).max(max)
+const aiList = (maxItems: number, maxLen = 120) =>
+  z.array(z.string().trim().min(1).max(maxLen)).max(maxItems).default([])
+/** Models often write "" or "unknown" instead of null. */
+const nullableText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v && !/^(n\/?a|none|unknown|null)$/i.test(v) ? v : null))
+
+export const discoveryResponseSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        companyName: aiText(160),
+        roleTitle: aiText(160),
+        city: nullableText(120),
+        subDiscipline: nullableText(80),
+        listingType: z.enum(['active_posting', 'target_firm']),
+        sourceUrl: nullableText(2000),
+        description: aiText(1200),
+        deadline: nullableText(40)
+      })
+    )
+    .max(40)
+})
+export type DiscoveryResponse = z.infer<typeof discoveryResponseSchema>
+
+export const dossierResponseSchema = z.object({
+  overview: aiText(2000),
+  website: nullableText(500),
+  officeLocations: aiList(30),
+  specialties: aiList(20),
+  technicalSkills: aiList(40, 80),
+  projects: z
+    .array(
+      z.object({
+        name: aiText(200),
+        location: nullableText(160),
+        summary: aiText(800),
+        sourceUrl: aiText(2000)
+      })
+    )
+    .max(6),
+  noProjectsReason: nullableText(400)
+})
+export type DossierResponse = z.infer<typeof dossierResponseSchema>
+
+export const fitCheckResponseSchema = z.object({
+  matchLevel: z.enum(['Strong', 'Moderate', 'Stretch']),
+  summary: aiText(800),
+  strengths: z.array(z.string().trim().min(1).max(300)).max(10),
+  missingKeywords: aiList(15, 120),
+  suggestions: z.array(z.string().trim().min(1).max(400)).min(2).max(3)
+})
+export type FitCheckResponse = z.infer<typeof fitCheckResponseSchema>
+
+export function isHttpUrl(value: string): boolean {
+  const u = safeUrl(value)
+  return u !== null && (u.protocol === 'https:' || u.protocol === 'http:')
+}
 
 function safeUrl(value: string): URL | null {
   try {

@@ -97,6 +97,11 @@ body {
   border-radius: 4px;
 }
 
+/* Programmatic focus targets (view containers, page headings) aren't controls: no ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

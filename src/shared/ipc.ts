@@ -13,6 +13,15 @@ export const IPC = {
   documentsImport: 'documents:import',
   documentsSaveText: 'documents:saveText',
   documentsRemove: 'documents:remove',
+  discoveryRun: 'discovery:run',
+  discoveryGetLast: 'discovery:getLast',
+  discoverySave: 'discovery:save',
+  opportunitiesList: 'opportunities:list',
+  opportunitiesGet: 'opportunities:get',
+  opportunitiesCreateManual: 'opportunities:createManual',
+  opportunitiesRemove: 'opportunities:remove',
+  opportunitiesGenerateDossier: 'opportunities:generateDossier',
+  opportunitiesRunFitCheck: 'opportunities:runFitCheck',
   linksOpenExternal: 'links:openExternal',
   appInfo: 'app:info'
 } as const

@@ -29,6 +29,8 @@ export interface AIConfigSnapshot {
   /** True when the active provider has a stored key that has passed Test Connection. */
   isReady: boolean
   encryptionAvailable: boolean
+  /** Whether the active provider can run live web search (false for custom endpoints, REQ-DISC-04). */
+  webSearchAvailable: boolean
 }
 
 export interface ProviderInput {
@@ -51,6 +53,9 @@ export type AIErrorCode =
   | 'missing_key'
   | 'invalid_base_url'
   | 'encryption_unavailable'
+  | 'invalid_response'
+  | 'web_search_unavailable'
+  | 'busy'
   | 'unknown'
 
 export type DocumentErrorCode =
@@ -62,7 +67,7 @@ export type DocumentErrorCode =
   | 'file_unreadable'
 
 export interface AppError {
-  code: AIErrorCode | DocumentErrorCode | 'validation' | 'internal'
+  code: AIErrorCode | DocumentErrorCode | 'validation' | 'not_found' | 'resume_missing' | 'internal'
   message: string
   /** For document errors: the name of the file that failed, so the paste fallback can keep it. */
   filename?: string
@@ -123,6 +128,136 @@ export interface SaveDocumentTextInput {
   originalFilename?: string | null
 }
 
+// --- Discovery, dossiers & fit check (Milestone 3) ----------------------------------
+
+export type ListingType = 'active_posting' | 'target_firm' | 'manual'
+
+export const LISTING_LABELS: Record<ListingType, string> = {
+  active_posting: 'Active Posting',
+  target_firm: 'Target Firm',
+  manual: 'Manual Import'
+}
+
+export const OPPORTUNITY_STATUSES = [
+  'bookmarked',
+  'researching',
+  'drafting',
+  'applied',
+  'interviewing',
+  'offer',
+  'archived'
+] as const
+export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number]
+
+/** A web page returned by the provider's search tool. */
+export interface SourceLink {
+  url: string
+  title: string | null
+}
+
+export interface DossierProject {
+  name: string
+  location: string | null
+  summary: string
+  /** Always one of the URLs the provider's web search actually returned. */
+  sourceUrl: string
+}
+
+export interface FirmDossier {
+  firmName: string
+  overview: string
+  website: string | null
+  officeLocations: string[]
+  specialties: string[]
+  technicalSkills: string[]
+  /** 0-4 verified projects. Empty means no project could be verified (REQ-DISC-07). */
+  projects: DossierProject[]
+  /** Why there are no verified projects, when `projects` is empty. */
+  noProjectsReason: string | null
+  sources: SourceLink[]
+  /** False when built without web search (custom endpoint): based on the description only. */
+  usedWebSearch: boolean
+  provider: AIProviderId
+  model: string
+  generatedAt: string
+}
+
+export type MatchLevel = 'Strong' | 'Moderate' | 'Stretch'
+
+export interface FitCheck {
+  matchLevel: MatchLevel
+  summary: string
+  strengths: string[]
+  missingKeywords: string[]
+  suggestions: string[]
+  /** Resume version the check was run against, to flag stale results. */
+  resumeUpdatedAt: string
+  usedDossier: boolean
+  provider: AIProviderId
+  model: string
+  generatedAt: string
+}
+
+export interface Opportunity {
+  id: string
+  companyName: string
+  roleTitle: string
+  city: string | null
+  subDiscipline: string | null
+  listingType: ListingType
+  sourceUrl: string | null
+  rawDescription: string | null
+  deadline: string | null
+  status: OpportunityStatus
+  dossier: FirmDossier | null
+  fitCheck: FitCheck | null
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface DiscoveryInput {
+  cities: TargetCity[]
+  subDisciplines: SubDiscipline[]
+}
+
+export interface DiscoveredItem {
+  /** Stable within one discovery run. */
+  key: string
+  companyName: string
+  roleTitle: string
+  city: string | null
+  subDiscipline: string | null
+  listingType: 'active_posting' | 'target_firm'
+  /** Verified against the search sources; null if none could be verified. */
+  sourceUrl: string | null
+  description: string
+  deadline: string | null
+  /** Set when this result is already saved as an opportunity. */
+  savedOpportunityId: string | null
+}
+
+export interface DiscoveryRun {
+  input: DiscoveryInput
+  items: DiscoveredItem[]
+  sources: SourceLink[]
+  /** Results the AI returned that were dropped or downgraded because their links couldn't be verified. */
+  unverifiedCount: number
+  provider: AIProviderId
+  model: string
+  searchedAt: string
+}
+
+export interface ManualImportInput {
+  companyName: string
+  roleTitle: string
+  city?: string
+  subDiscipline?: SubDiscipline | ''
+  sourceUrl?: string
+  description?: string
+  deadline?: string
+}
+
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError }
 
 export interface TestConnectionResult {
@@ -160,6 +295,22 @@ export interface CivilInternApi {
     /** Saves edited or pasted text for a document type (creates it if missing). */
     saveText(input: SaveDocumentTextInput): Promise<Result<DocumentRecord>>
     remove(type: DocumentType): Promise<Result<null>>
+  }
+  discovery: {
+    /** Live web search for postings and firms (REQ-DISC-01). */
+    run(input: DiscoveryInput): Promise<Result<DiscoveryRun>>
+    /** The most recent run, so results survive switching tabs or restarting. */
+    getLast(): Promise<Result<DiscoveryRun | null>>
+    /** Saves a discovered result as an opportunity. */
+    save(key: string): Promise<Result<Opportunity>>
+  }
+  opportunities: {
+    list(): Promise<Result<Opportunity[]>>
+    get(id: string): Promise<Result<Opportunity>>
+    createManual(input: ManualImportInput): Promise<Result<Opportunity>>
+    remove(id: string): Promise<Result<null>>
+    generateDossier(id: string): Promise<Result<Opportunity>>
+    runFitCheck(id: string): Promise<Result<Opportunity>>
   }
   links: {
     openExternal(url: string): Promise<Result<OpenExternalResult>>

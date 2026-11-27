@@ -1,0 +1,670 @@
+import * as React from 'react'
+import {
+  Bookmark,
+  BookmarkCheck,
+  CalendarClock,
+  ChevronRight,
+  FileInput,
+  FileSearch,
+  Gauge,
+  Info,
+  Loader2,
+  MapPin,
+  Search,
+  Settings as SettingsIcon,
+  TriangleAlert,
+  UserRound
+} from 'lucide-react'
+import type { DiscoveredItem, DiscoveryRun, ManualImportInput, Opportunity, SubDiscipline, UserProfile } from '@shared/types'
+import { SUB_DISCIPLINES } from '@shared/types'
+import { useApp } from '@/app-context'
+import { call, errorMessage } from '@/lib/api'
+import { providerMeta } from '@/lib/providers'
+import {
+  clearTask,
+  createManual,
+  ensureLoaded,
+  generateDossier,
+  removeOpportunity,
+  runDiscovery,
+  saveDiscovered,
+  taskKeys,
+  useDiscoverState
+} from '@/lib/discover-store'
+import { Button } from '@/components/ui/button'
+import { Alert, Badge, Card, CardDescription, CardHeader, CardTitle, Input, Label, Textarea } from '@/components/ui/primitives'
+import { CheckboxField, ConfirmDialog, SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
+import { ExternalLink } from '@/components/ExternalLink'
+import { Elapsed, formatDeadline, formatWhen, hostname, ListingBadge, MatchBadge, SkeletonCards, SourceList } from '@/components/research'
+import { OpportunityDetail } from '@/views/OpportunityDetail'
+
+type Tab = 'search' | 'manual' | 'saved'
+const TAB_LABEL: Record<Tab, string> = { search: 'Search the web', manual: 'Manual / Handshake Import', saved: 'Saved' }
+
+export function DiscoverView({ onNavigate }: { onNavigate: (view: 'profile' | 'settings') => void }) {
+  const { opportunities, loadError } = useDiscoverState()
+  const [tab, setTab] = React.useState<Tab>('search')
+  const [openId, setOpenId] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    void ensureLoaded()
+  }, [])
+
+  const open = (id: string) => setOpenId(id)
+
+  if (openId) {
+    return (
+      <OpportunityDetail
+        id={openId}
+        backLabel={`Back to ${TAB_LABEL[tab]}`}
+        onBack={() => setOpenId(null)}
+        onGoToProfile={() => onNavigate('profile')}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Discover</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Find Summer 2027 postings and civil engineering firms near you, or import a posting from Handshake.
+        </p>
+      </header>
+      {loadError && (
+        <Alert tone="danger">
+          <TriangleAlert aria-hidden="true" />
+          {loadError}
+        </Alert>
+      )}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <TabsList aria-label="Discovery options">
+          <TabsTrigger value="search">
+            <Search aria-hidden="true" className="size-4" /> {TAB_LABEL.search}
+          </TabsTrigger>
+          <TabsTrigger value="manual">
+            <FileInput aria-hidden="true" className="size-4" /> {TAB_LABEL.manual}
+          </TabsTrigger>
+          <TabsTrigger value="saved">
+            <Bookmark aria-hidden="true" className="size-4" /> Saved{opportunities ? ` (${opportunities.length})` : ''}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="search">
+          <SearchTab onOpen={open} onNavigate={onNavigate} onManual={() => setTab('manual')} />
+        </TabsContent>
+        <TabsContent value="manual">
+          <ManualTab onOpen={open} />
+        </TabsContent>
+        <TabsContent value="saved">
+          <SavedTab opportunities={opportunities} onOpen={open} onSearch={() => setTab('search')} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+// --- Search (REQ-DISC-01–04) -------------------------------------------------------
+
+function SearchTab({
+  onOpen,
+  onNavigate,
+  onManual
+}: {
+  onOpen: (id: string) => void
+  onNavigate: (view: 'profile' | 'settings') => void
+  onManual: () => void
+}) {
+  const { aiConfig } = useApp()
+  const { lastRun, tasks } = useDiscoverState()
+  const task = tasks[taskKeys.discovery]
+  const running = task?.status === 'running'
+  const [profile, setProfile] = React.useState<UserProfile | null>(null)
+  const [profileError, setProfileError] = React.useState<string | null>(null)
+  const [cities, setCities] = React.useState<Set<string>>(new Set())
+  const [disciplines, setDisciplines] = React.useState<Set<SubDiscipline>>(new Set())
+
+  React.useEffect(() => {
+    call(window.api.profile.get())
+      .then((p) => {
+        setProfile(p)
+        setCities(new Set(p.targetCities.map((c) => c.name)))
+        setDisciplines(new Set(p.subDisciplines))
+      })
+      .catch((err) => setProfileError(errorMessage(err)))
+  }, [])
+
+  const toggle = <T,>(set: Set<T>, value: T, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(value)
+    else next.delete(value)
+    return next
+  }
+
+  if (!aiConfig.isReady) {
+    return (
+      <Alert tone="warning">
+        <TriangleAlert aria-hidden="true" />
+        <div className="space-y-3">
+          <p>Discovery needs an AI provider with a tested API key.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onNavigate('settings')}>
+              <SettingsIcon aria-hidden="true" /> Set up a provider
+            </Button>
+            <Button size="sm" variant="secondary" onClick={onManual}>
+              Use Manual Import
+            </Button>
+          </div>
+        </div>
+      </Alert>
+    )
+  }
+
+  if (!aiConfig.webSearchAvailable) {
+    // REQ-DISC-04
+    return (
+      <Alert tone="info">
+        <Info aria-hidden="true" />
+        <div className="space-y-3">
+          <p className="font-medium">Automated web discovery isn’t available with a custom endpoint</p>
+          <p>
+            Custom OpenAI-compatible endpoints can’t search the web. Add postings yourself with Manual / Handshake Import,
+            or switch to Anthropic, Google or OpenAI in Settings to search automatically.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={onManual}>
+              <FileInput aria-hidden="true" /> Go to Manual / Handshake Import
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => onNavigate('settings')}>
+              Open Settings
+            </Button>
+          </div>
+        </div>
+      </Alert>
+    )
+  }
+
+  if (profileError) {
+    return (
+      <Alert tone="danger">
+        <TriangleAlert aria-hidden="true" />
+        {profileError}
+      </Alert>
+    )
+  }
+  if (!profile) return <SkeletonCards count={1} />
+
+  const chosenCities = profile.targetCities.filter((c) => cities.has(c.name))
+  const chosenDisciplines = SUB_DISCIPLINES.filter((d) => disciplines.has(d))
+  const canSearch = chosenCities.length > 0 && chosenDisciplines.length > 0 && !running
+
+  const submit = (e?: React.SyntheticEvent) => {
+    e?.preventDefault()
+    if (!canSearch) return
+    clearTask(taskKeys.discovery)
+    void runDiscovery({ cities: chosenCities, subDisciplines: chosenDisciplines })
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card aria-labelledby="search-heading">
+        <CardHeader>
+          <CardTitle id="search-heading">What should we search for?</CardTitle>
+          <CardDescription>
+            Uses {providerMeta(aiConfig.activeProvider ?? 'anthropic').name} with live web search. Choices come from your
+            Profile.
+          </CardDescription>
+        </CardHeader>
+        <form onSubmit={submit} className="space-y-6">
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold">Locations</legend>
+            {profile.targetCities.length ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {profile.targetCities.map((c) => (
+                  <CheckboxField
+                    key={c.name}
+                    id={`loc-${c.name}`}
+                    label={c.radiusMiles ? `${c.name} · within ${c.radiusMiles} mi` : c.name}
+                    checked={cities.has(c.name)}
+                    onCheckedChange={(on) => setCities((s) => toggle(s, c.name, on))}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                You haven’t added any target locations yet.
+                <Button type="button" size="sm" variant="secondary" onClick={() => onNavigate('profile')}>
+                  <UserRound aria-hidden="true" /> Add them in Profile
+                </Button>
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold">Sub-disciplines</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {SUB_DISCIPLINES.map((d) => (
+                <CheckboxField
+                  key={d}
+                  id={`disc-${d}`}
+                  label={d}
+                  checked={disciplines.has(d)}
+                  onCheckedChange={(on) => setDisciplines((s) => toggle(s, d, on))}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={!canSearch} aria-disabled={!canSearch}>
+              {running ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Search aria-hidden="true" />}
+              {running ? 'Searching…' : 'Search for internships'}
+            </Button>
+            {!running && (chosenCities.length === 0 || chosenDisciplines.length === 0) && (
+              <p className="text-sm text-muted-foreground">Choose at least one location and one sub-discipline.</p>
+            )}
+          </div>
+        </form>
+      </Card>
+
+      <section aria-labelledby="results-heading" aria-busy={running} className="space-y-4">
+        <h2 id="results-heading" className="sr-only">
+          Search results
+        </h2>
+        <div aria-live="polite" className="space-y-4">
+          {running && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              Searching the web for postings and firms… This usually takes 1–3 minutes. You can switch tabs while you
+              wait. <Elapsed startedAt={task.startedAt} />
+            </p>
+          )}
+          {task?.status === 'error' && (
+            <Alert tone="danger">
+              <TriangleAlert aria-hidden="true" />
+              <div className="space-y-3">
+                <p>{task.message}</p>
+                {task.code === 'web_search_unavailable' ? (
+                  <Button size="sm" variant="secondary" onClick={onManual}>
+                    Go to Manual Import
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled={!canSearch} onClick={() => submit()}>
+                    Try again
+                  </Button>
+                )}
+              </div>
+            </Alert>
+          )}
+        </div>
+        {running ? <SkeletonCards count={3} /> : lastRun && <Results run={lastRun} onOpen={onOpen} />}
+      </section>
+    </div>
+  )
+}
+
+function Results({ run, onOpen }: { run: DiscoveryRun; onOpen: (id: string) => void }) {
+  const postings = run.items.filter((i) => i.listingType === 'active_posting').length
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <p className="text-sm font-medium">
+          {run.items.length === 0
+            ? 'No results found.'
+            : `${postings} active posting${postings === 1 ? '' : 's'} and ${run.items.length - postings} target firm${run.items.length - postings === 1 ? '' : 's'}`}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Searched {formatWhen(run.searchedAt)} for {run.input.cities.map((c) => c.name).join(', ')} ·{' '}
+          {providerMeta(run.provider).name}
+          {run.model ? ` · ${run.model}` : ''}
+        </p>
+      </div>
+      {run.unverifiedCount > 0 && (
+        <Alert tone="info">
+          <Info aria-hidden="true" />
+          {run.unverifiedCount} result{run.unverifiedCount === 1 ? '' : 's'} had a link that didn’t match the pages the web
+          search returned. Those links were removed, and any posting among them is shown as a Target Firm.
+        </Alert>
+      )}
+      {run.items.length === 0 && (
+        <Card>
+          <p className="text-sm text-muted-foreground">
+            Try more locations, a larger radius, or more sub-disciplines. You can also add a posting with Manual / Handshake
+            Import.
+          </p>
+        </Card>
+      )}
+      <ul className="space-y-4">
+        {run.items.map((item) => (
+          <ResultCard key={item.key} item={item} onOpen={onOpen} />
+        ))}
+      </ul>
+      <SourceList sources={run.sources} />
+    </div>
+  )
+}
+
+function ResultCard({ item, onOpen }: { item: DiscoveredItem; onOpen: (id: string) => void }) {
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const [confirmUnsave, setConfirmUnsave] = React.useState(false)
+  const { opportunities } = useDiscoverState()
+  const saved = item.savedOpportunityId !== null
+  const savedOpp = saved ? opportunities?.find((o) => o.id === item.savedOpportunityId) : undefined
+  const hasResearch = Boolean(savedOpp?.dossier || savedOpp?.fitCheck)
+
+  const unsave = async () => {
+    if (!item.savedOpportunityId) return
+    setBusy(true)
+    setError(null)
+    try {
+      await removeOpportunity(item.savedOpportunityId)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const save = async (research: boolean) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const opp = await saveDiscovered(item.key)
+      if (research) {
+        if (!opp.dossier) void generateDossier(opp.id)
+        onOpen(opp.id)
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li>
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <ListingBadge type={item.listingType} />
+          {item.deadline && (
+            <Badge tone="warning">
+              <CalendarClock aria-hidden="true" /> Apply by {formatDeadline(item.deadline)}
+            </Badge>
+          )}
+        </div>
+        <h3 className="text-base font-semibold">
+          {item.listingType === 'active_posting' ? (
+            <>
+              {item.roleTitle} <span className="font-normal text-muted-foreground">at</span> {item.companyName}
+            </>
+          ) : (
+            item.companyName
+          )}
+        </h3>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          {item.city && (
+            <span className="inline-flex items-center gap-1">
+              <MapPin aria-hidden="true" className="size-4" /> {item.city}
+            </span>
+          )}
+          {item.subDiscipline && <span>{item.subDiscipline}</span>}
+        </p>
+        <p className="text-sm leading-relaxed">{item.description}</p>
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {/* Toggle: press again to remove it from the saved list. */}
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-pressed={saved}
+            disabled={busy}
+            title={saved ? 'Remove from your saved list' : 'Add to your saved list'}
+            onClick={() => {
+              if (!saved) void save(false)
+              else if (hasResearch) setConfirmUnsave(true)
+              else void unsave()
+            }}
+          >
+            {saved ? (
+              <>
+                <BookmarkCheck aria-hidden="true" className="text-success" /> Saved
+              </>
+            ) : (
+              <>
+                <Bookmark aria-hidden="true" /> Save
+              </>
+            )}
+          </Button>
+          {saved && (
+            <Button size="sm" variant="ghost" onClick={() => onOpen(item.savedOpportunityId as string)}>
+              Open
+            </Button>
+          )}
+          <Button size="sm" disabled={busy} onClick={() => void save(true)}>
+            <FileSearch aria-hidden="true" /> Research firm
+          </Button>
+          {item.sourceUrl ? (
+            <ExternalLink href={item.sourceUrl} className="ml-auto text-sm">
+              {item.listingType === 'active_posting' ? 'View posting' : 'Source'} ({hostname(item.sourceUrl)})
+            </ExternalLink>
+          ) : (
+            <span className="ml-auto text-xs text-muted-foreground">No verified link</span>
+          )}
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <ConfirmDialog
+          open={confirmUnsave}
+          onOpenChange={setConfirmUnsave}
+          title={`Remove ${item.companyName} from your saved list?`}
+          description="This also deletes the Firm Dossier and Fit Check you generated for it. The search result stays here, so you can save it again."
+          confirmLabel="Remove"
+          destructive
+          onConfirm={() => void unsave()}
+        />
+      </Card>
+    </li>
+  )
+}
+
+// --- Manual / Handshake import (REQ-DISC-05) ---------------------------------------
+
+const EMPTY_FORM = { companyName: '', roleTitle: '', city: '', subDiscipline: '', sourceUrl: '', description: '', deadline: '' }
+
+function ManualTab({ onOpen }: { onOpen: (id: string) => void }) {
+  const { aiConfig } = useApp()
+  const [form, setForm] = React.useState(EMPTY_FORM)
+  const [saving, setSaving] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const [created, setCreated] = React.useState<Opportunity | null>(null)
+  const successRef = React.useRef<HTMLDivElement>(null)
+
+  const field = (key: keyof typeof EMPTY_FORM) => ({
+    id: `manual-${key}`,
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  })
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const opp = await createManual(form as ManualImportInput)
+      setCreated(opp)
+      setForm(EMPTY_FORM)
+      requestAnimationFrame(() => successRef.current?.focus())
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {created && (
+        <div ref={successRef} tabIndex={-1} className="focus-visible:outline-none">
+          <Alert tone="success">
+            <BookmarkCheck aria-hidden="true" />
+            <div className="space-y-3">
+              <p>
+                Saved <strong>{created.roleTitle}</strong> at <strong>{created.companyName}</strong>.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={!aiConfig.isReady}
+                  onClick={() => {
+                    void generateDossier(created.id)
+                    onOpen(created.id)
+                  }}
+                >
+                  <FileSearch aria-hidden="true" /> Generate Firm Dossier
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => onOpen(created.id)}>
+                  Open
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        </div>
+      )}
+
+      <Card aria-labelledby="manual-heading">
+        <CardHeader>
+          <CardTitle id="manual-heading">Add a posting yourself</CardTitle>
+          <CardDescription>
+            Paste a job link or description from Handshake, LinkedIn or a company site. Handshake links usually need you to
+            be signed in, so pasting the description works best.
+          </CardDescription>
+        </CardHeader>
+        <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="manual-companyName">Company *</Label>
+              <Input {...field('companyName')} required autoComplete="off" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="manual-roleTitle">Role title *</Label>
+              <Input {...field('roleTitle')} required placeholder="e.g. Summer 2027 Civil Engineering Intern" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="manual-city">City</Label>
+              <Input {...field('city')} placeholder="e.g. Denver, CO" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="manual-subDiscipline">Sub-discipline</Label>
+              <SelectField
+                id="manual-subDiscipline"
+                value={form.subDiscipline}
+                onValueChange={(v) => setForm((f) => ({ ...f, subDiscipline: v }))}
+                options={SUB_DISCIPLINES}
+                placeholder="Choose one (optional)"
+                noneLabel="Not specified"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="manual-sourceUrl">Job link</Label>
+              <Input {...field('sourceUrl')} type="url" inputMode="url" placeholder="https://…" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="manual-deadline">Application deadline</Label>
+              <Input {...field('deadline')} type="date" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="manual-description">Job description</Label>
+            <Textarea {...field('description')} rows={10} placeholder="Paste the full posting here…" />
+            <p className="text-xs text-muted-foreground">Add the link, the description, or both.</p>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <Button type="submit" disabled={saving}>
+            {saving ? <Loader2 aria-hidden="true" className="animate-spin" /> : <FileInput aria-hidden="true" />}
+            Save opportunity
+          </Button>
+        </form>
+      </Card>
+    </div>
+  )
+}
+
+// --- Saved opportunities -----------------------------------------------------------
+
+function SavedTab({
+  opportunities,
+  onOpen,
+  onSearch
+}: {
+  opportunities: Opportunity[] | null
+  onOpen: (id: string) => void
+  onSearch: () => void
+}) {
+  const { tasks } = useDiscoverState()
+  if (!opportunities) return <SkeletonCards count={2} />
+  if (opportunities.length === 0) {
+    return (
+      <Card className="flex flex-col items-start gap-3">
+        <p className="text-sm text-muted-foreground">
+          Nothing saved yet. Save results from a web search, or add a posting with Manual / Handshake Import.
+        </p>
+        <Button size="sm" variant="secondary" onClick={onSearch}>
+          <Search aria-hidden="true" /> Search the web
+        </Button>
+      </Card>
+    )
+  }
+  return (
+    <ul className="space-y-3">
+      {opportunities.map((o) => {
+        const researching = tasks[taskKeys.dossier(o.id)]?.status === 'running'
+        return (
+          <li key={o.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(o.id)}
+              className="flex w-full items-center gap-4 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ListingBadge type={o.listingType} />
+                  {o.fitCheck && <MatchBadge level={o.fitCheck.matchLevel} />}
+                  {o.dossier && (
+                    <Badge tone="success">
+                      <FileSearch aria-hidden="true" /> Dossier
+                    </Badge>
+                  )}
+                  {researching && (
+                    <Badge>
+                      <Loader2 aria-hidden="true" className="animate-spin" /> Researching…
+                    </Badge>
+                  )}
+                </div>
+                <p className="truncate font-medium">
+                  {o.roleTitle} <span className="font-normal text-muted-foreground">at</span> {o.companyName}
+                </p>
+                <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+                  {o.city && <span>{o.city}</span>}
+                  {o.subDiscipline && <span>{o.subDiscipline}</span>}
+                  {o.deadline && <span>Apply by {formatDeadline(o.deadline)}</span>}
+                  {!o.fitCheck && (
+                    <span className="inline-flex items-center gap-1">
+                      <Gauge aria-hidden="true" className="size-3" /> No fit check yet
+                    </span>
+                  )}
+                </p>
+              </div>
+              <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

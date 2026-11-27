@@ -18,6 +18,7 @@ import { Badge, Card } from '@/components/ui/primitives'
 import { Onboarding } from '@/views/Onboarding'
 import { SettingsView } from '@/views/Settings'
 import { ProfileView } from '@/views/Profile'
+import { DiscoverView } from '@/views/Discover'
 
 type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
 
@@ -101,6 +102,8 @@ export function App() {
             <SettingsView />
           ) : view === 'profile' ? (
             <ProfileView />
+          ) : view === 'discover' ? (
+            <DiscoverView onNavigate={go} />
           ) : (
             <ComingSoon title={current.label} blurb={current.blurb} milestone={current.milestone} />
           )}
@@ -122,8 +125,7 @@ function ComingSoon({ title, blurb, milestone }: { title: string; blurb: string;
           <Briefcase aria-hidden="true" /> Coming in a later milestone
         </Badge>
         <p className="text-sm text-muted-foreground">
-          {milestone} isn’t built yet. Milestone 1 sets up the secure app shell, local database, and AI provider
-          connection that this view will use.
+          {milestone} isn’t built yet. It’s coming in a later milestone.
         </p>
       </Card>
     </div>

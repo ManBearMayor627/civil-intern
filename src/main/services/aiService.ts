@@ -3,7 +3,8 @@
  * module for a model; it never imports a provider package directly. Main process only.
  */
 import { createHash } from 'node:crypto'
-import { APICallError, RetryError, generateText, type LanguageModel } from 'ai'
+import { APICallError, RetryError, generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai'
+import { z } from 'zod'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -14,6 +15,7 @@ import type {
   AIProviderId,
   AppError,
   ProviderInput,
+  SourceLink,
   TestConnectionResult
 } from '@shared/types'
 import * as keyStore from './keyStore'
@@ -60,8 +62,7 @@ export function createModel(cfg: ResolvedConfig): LanguageModel {
   }
 }
 
-/** Returns a model for the active provider, for use by later feature milestones. */
-export async function getActiveModel(): Promise<{ provider: AIProviderId; model: LanguageModel }> {
+async function resolveActive(): Promise<ResolvedConfig> {
   const provider = getActiveProvider()
   if (!provider) throw new AIServiceError('missing_key', 'No AI provider is set up yet. Add one in Settings.')
   const status = keyStore.getProviderStatus(provider)
@@ -69,12 +70,204 @@ export async function getActiveModel(): Promise<{ provider: AIProviderId; model:
   if (!apiKey) {
     throw new AIServiceError('missing_key', `No API key is saved for ${PROVIDER_LABEL[provider]}. Add one in Settings.`)
   }
-  return { provider, model: createModel({ provider, apiKey, model: status.model, baseURL: status.baseURL }) }
+  return { provider, apiKey, model: status.model, baseURL: status.baseURL }
 }
 
 /** Whether the provider can run live web search (REQ-DISC-04). Custom endpoints cannot. */
 export function supportsWebSearch(provider: AIProviderId): boolean {
   return provider !== 'custom'
+}
+
+/** Which model answered, recorded alongside saved AI output. */
+export interface ModelInfo {
+  provider: AIProviderId
+  model: string
+}
+
+/**
+ * Anthropic's newer web search tool (dynamic filtering) only runs on Claude 4.6+ models;
+ * older models need the basic version.
+ */
+function anthropicSearchVersion(model: string): 'new' | 'basic' {
+  const m = /claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(model)
+  if (!m) return 'new'
+  const major = Number(m[1])
+  const minor = Number(m[2] ?? 0)
+  return major > 4 || (major === 4 && minor >= 6) ? 'new' : 'basic'
+}
+
+function webSearchTools(cfg: ResolvedConfig, maxUses: number, variant: 'new' | 'basic'): ToolSet {
+  switch (cfg.provider) {
+    case 'anthropic': {
+      const p = createAnthropic({ apiKey: cfg.apiKey })
+      return {
+        web_search: variant === 'new' ? p.tools.webSearch_20260209({ maxUses }) : p.tools.webSearch_20250305({ maxUses })
+      }
+    }
+    case 'google':
+      return { google_search: createGoogleGenerativeAI({ apiKey: cfg.apiKey }).tools.googleSearch({}) }
+    case 'openai':
+      return { web_search: createOpenAI({ apiKey: cfg.apiKey }).tools.webSearch({}) }
+    case 'custom':
+      throw webSearchUnavailable()
+  }
+}
+
+function webSearchUnavailable(): AIServiceError {
+  return new AIServiceError(
+    'web_search_unavailable',
+    'Custom endpoints can’t search the web, so automated discovery isn’t available. Use Manual / Handshake Import instead, or switch to Anthropic, Google or OpenAI in Settings.'
+  )
+}
+
+/**
+ * Free-form research with the provider's live web search tool. Returns the model's notes and
+ * every URL the search tool actually returned, which callers use to verify citations.
+ */
+export async function researchWithWebSearch(opts: {
+  system: string
+  prompt: string
+  maxSearches?: number
+}): Promise<ModelInfo & { text: string; sources: SourceLink[] }> {
+  const cfg = await resolveActive()
+  if (!supportsWebSearch(cfg.provider)) throw webSearchUnavailable()
+
+  const run = (variant: 'new' | 'basic') =>
+    generateText({
+      model: createModel(cfg),
+      system: opts.system,
+      prompt: opts.prompt,
+      tools: webSearchTools(cfg, opts.maxSearches ?? 6, variant),
+      maxOutputTokens: 8000,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(240_000)
+    })
+
+  let result: Awaited<ReturnType<typeof run>>
+  try {
+    const variant = cfg.provider === 'anthropic' ? anthropicSearchVersion(cfg.model) : 'new'
+    try {
+      result = await run(variant)
+    } catch (err) {
+      // An older Claude model may reject the newer tool version; try the basic one once.
+      if (cfg.provider === 'anthropic' && variant === 'new' && isBadRequest(err)) result = await run('basic')
+      else throw err
+    }
+  } catch (err) {
+    throw toAIServiceError(err, cfg.provider)
+  }
+
+  return { provider: cfg.provider, model: cfg.model, text: result.text, sources: collectSources(result.steps) }
+}
+
+/**
+ * Asks for JSON matching `schema`, validates it with Zod, and on failure retries once with a
+ * repair prompt that lists the problems (REQ-DISC-08). Throws a recoverable error if the
+ * second answer is still invalid.
+ */
+export async function generateStructured<T>(opts: {
+  schema: z.ZodType<T>
+  system: string
+  prompt: string
+  /** Used in the error message, e.g. "firm dossier". */
+  label: string
+}): Promise<ModelInfo & { data: T }> {
+  const cfg = await resolveActive()
+  const model = createModel(cfg)
+  const jsonSchema = JSON.stringify(z.toJSONSchema(opts.schema, { io: 'input', unrepresentable: 'any' }))
+  const system = `${opts.system}
+
+Respond with a single JSON object and nothing else: no prose and no Markdown code fences. It must match this JSON Schema:
+${jsonSchema}`
+
+  const messages: ModelMessage[] = [{ role: 'user', content: opts.prompt }]
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let text: string
+    try {
+      const result = await generateText({
+        model,
+        system,
+        messages,
+        maxOutputTokens: 8000,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(180_000)
+      })
+      text = result.text
+    } catch (err) {
+      throw toAIServiceError(err, cfg.provider)
+    }
+
+    const parsed = parseJsonObject(text)
+    const checked = parsed.ok ? opts.schema.safeParse(parsed.value) : null
+    if (checked?.success) return { provider: cfg.provider, model: cfg.model, data: checked.data }
+
+    const problems = checked
+      ? checked.error.issues
+          .slice(0, 8)
+          .map((i) => `- ${i.path.join('.') || '(root)'}: ${i.message}`)
+          .join('\n')
+      : '- The response was not valid JSON.'
+    messages.push(
+      { role: 'assistant', content: text.slice(0, 20_000) || '(empty response)' },
+      {
+        role: 'user',
+        content: `That response did not match the required JSON Schema:\n${problems}\n\nReturn the corrected JSON object only. Do not add any information that was not in your previous answer or in the material I gave you.`
+      }
+    )
+  }
+  throw new AIServiceError(
+    'invalid_response',
+    `The AI returned the ${opts.label} in an unexpected format twice, so nothing was saved. Try again, or pick a different model in Settings.`
+  )
+}
+
+function parseJsonObject(text: string): { ok: true; value: unknown } | { ok: false } {
+  const unfenced = text.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '')
+  const start = unfenced.indexOf('{')
+  const end = unfenced.lastIndexOf('}')
+  if (start === -1 || end <= start) return { ok: false }
+  try {
+    return { ok: true, value: JSON.parse(unfenced.slice(start, end + 1)) }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/** Gathers URL sources from every step, plus any URLs inside web search tool results. */
+function collectSources(
+  steps: ReadonlyArray<{ sources: ReadonlyArray<unknown>; content: ReadonlyArray<unknown> }>
+): SourceLink[] {
+  const found = new Map<string, SourceLink>()
+  const add = (url: unknown, title: unknown) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || found.has(url)) return
+    found.set(url, { url, title: typeof title === 'string' && title.trim() ? title.trim() : null })
+  }
+  const walk = (value: unknown, depth: number): void => {
+    if (depth > 4 || value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) {
+      for (const v of value) walk(v, depth + 1)
+      return
+    }
+    const rec = value as Record<string, unknown>
+    if (typeof rec['url'] === 'string') add(rec['url'], rec['title'])
+    for (const v of Object.values(rec)) if (typeof v === 'object') walk(v, depth + 1)
+  }
+  for (const step of steps) {
+    for (const src of step.sources) {
+      const s = src as { sourceType?: string; url?: unknown; title?: unknown }
+      if (s.sourceType === 'url') add(s.url, s.title)
+    }
+    for (const part of step.content) {
+      const p = part as { type?: string; output?: unknown }
+      if (p.type === 'tool-result') walk(p.output, 0)
+    }
+  }
+  return [...found.values()].slice(0, 80)
+}
+
+function isBadRequest(err: unknown): boolean {
+  const inner = RetryError.isInstance(err) ? err.lastError : err
+  return APICallError.isInstance(inner) && inner.statusCode === 400
 }
 
 // --- Configuration & verification -------------------------------------------------
@@ -112,7 +305,8 @@ export async function getConfigSnapshot(): Promise<AIConfigSnapshot> {
     activeProvider,
     providers,
     isReady: Boolean(active?.hasKey && active.verifiedAt),
-    encryptionAvailable: await keyStore.isEncryptionAvailable()
+    encryptionAvailable: await keyStore.isEncryptionAvailable(),
+    webSearchAvailable: activeProvider !== null && supportsWebSearch(activeProvider)
   }
 }
 
@@ -219,7 +413,7 @@ export function toAIServiceError(err: unknown, provider: AIProviderId): AIServic
       return new AIServiceError('provider_unavailable', `${Name} is having trouble right now (server error ${status}). Try again shortly.`)
     }
     if (status === 400) {
-      return new AIServiceError('bad_request', `${Name} couldn’t process the test request. Check the model ID${provider === 'custom' ? ' and base URL' : ''}.`)
+      return new AIServiceError('bad_request', `${Name} couldn’t process the request. Check the model ID${provider === 'custom' ? ' and base URL' : ''}.`)
     }
     return new AIServiceError('unknown', `${Name} returned an unexpected error (status ${status || 'unknown'}).`)
   }

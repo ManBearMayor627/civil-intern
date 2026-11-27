@@ -5,8 +5,12 @@ import { IPC } from '@shared/ipc'
 import type { AppError, Result } from '@shared/types'
 import {
   appSettingsPatchSchema,
+  discoveryInputSchema,
+  discoveryKeySchema,
   documentTypeSchema,
   externalUrlSchema,
+  manualImportSchema,
+  opportunityIdSchema,
   providerIdSchema,
   providerInputSchema,
   saveDocumentTextSchema,
@@ -16,6 +20,9 @@ import type { DocumentType, ImportDocumentResult } from '@shared/types'
 import { DocumentParseError, parseDocumentFile } from '../services/documentParser'
 import * as profile from '../services/profileService'
 import * as ai from '../services/aiService'
+import { AppFailure } from '../services/errors'
+import * as opportunities from '../services/opportunityService'
+import * as research from '../services/researchService'
 import { EncryptionUnavailableError } from '../services/keyStore'
 import { getSettings, updateSettings } from '../services/settingsService'
 import { openExternalSafely } from '../services/linkService'
@@ -49,6 +56,7 @@ function toAppError(err: unknown, channel: string): AppError {
     return { code: 'validation', message: err.issues[0]?.message ?? 'Invalid input.' }
   }
   if (err instanceof ai.AIServiceError) return err.toAppError()
+  if (err instanceof AppFailure) return err.toAppError()
   if (err instanceof DocumentImportError) {
     return { code: err.cause.code, message: err.cause.message, filename: err.filename }
   }
@@ -83,6 +91,20 @@ export function registerIpcHandlers(): void {
     profile.removeDocument(documentTypeSchema.parse(type))
     return null
   })
+
+  handle(IPC.discoveryRun, (_e, input) => research.runDiscovery(discoveryInputSchema.parse(input)))
+  handle(IPC.discoveryGetLast, () => opportunities.getLastDiscovery())
+  handle(IPC.discoverySave, (_e, key) => research.saveDiscovered(discoveryKeySchema.parse(key)))
+
+  handle(IPC.opportunitiesList, () => opportunities.listOpportunities())
+  handle(IPC.opportunitiesGet, (_e, id) => opportunities.getOpportunity(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesCreateManual, (_e, input) => research.createManual(manualImportSchema.parse(input)))
+  handle(IPC.opportunitiesRemove, (_e, id) => {
+    opportunities.removeOpportunity(opportunityIdSchema.parse(id))
+    return null
+  })
+  handle(IPC.opportunitiesGenerateDossier, (_e, id) => research.generateDossier(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesRunFitCheck, (_e, id) => research.runFitCheck(opportunityIdSchema.parse(id)))
 
   handle(IPC.linksOpenExternal, (_e, url) => openExternalSafely(externalUrlSchema.parse(url)))
 

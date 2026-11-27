@@ -1,0 +1,510 @@
+import * as React from 'react'
+import {
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  FileSearch,
+  Gauge,
+  Lightbulb,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  SearchX,
+  Trash2,
+  TriangleAlert,
+  UserRound
+} from 'lucide-react'
+import type { DocumentRecord, FirmDossier, FitCheck, Opportunity } from '@shared/types'
+import { useApp } from '@/app-context'
+import { call } from '@/lib/api'
+import { providerMeta } from '@/lib/providers'
+import {
+  clearTask,
+  generateDossier,
+  removeOpportunity,
+  runFitCheck,
+  taskKeys,
+  useDiscoverState,
+  type TaskState
+} from '@/lib/discover-store'
+import { Button } from '@/components/ui/button'
+import { Alert, Badge, Card, CardDescription, CardTitle } from '@/components/ui/primitives'
+import { ConfirmDialog } from '@/components/ui/radix'
+import { ExternalLink } from '@/components/ExternalLink'
+import {
+  Elapsed,
+  formatDeadline,
+  formatWhen,
+  hostname,
+  ListingBadge,
+  MatchBadge,
+  SkeletonCards,
+  SourceList
+} from '@/components/research'
+
+export function OpportunityDetail({
+  id,
+  backLabel,
+  onBack,
+  onGoToProfile
+}: {
+  id: string
+  backLabel: string
+  onBack: () => void
+  onGoToProfile: () => void
+}) {
+  const { opportunities, tasks } = useDiscoverState()
+  const { aiConfig } = useApp()
+  const opp = opportunities?.find((o) => o.id === id) ?? null
+  const [confirmRemove, setConfirmRemove] = React.useState(false)
+  const [resume, setResume] = React.useState<DocumentRecord | null | undefined>(undefined)
+  const headingRef = React.useRef<HTMLHeadingElement>(null)
+
+  React.useEffect(() => {
+    headingRef.current?.focus()
+    call(window.api.documents.list())
+      .then((docs) => setResume(docs.find((d) => d.type === 'master_resume') ?? null))
+      .catch(() => setResume(null))
+  }, [id])
+
+  if (!opp) {
+    return (
+      <div className="space-y-4">
+        <BackButton label={backLabel} onClick={onBack} />
+        <Alert tone="warning">
+          <TriangleAlert aria-hidden="true" />
+          This opportunity no longer exists.
+        </Alert>
+      </div>
+    )
+  }
+
+  const dossierTask = tasks[taskKeys.dossier(id)]
+  const fitTask = tasks[taskKeys.fit(id)]
+
+  return (
+    <div className="space-y-6">
+      <BackButton label={backLabel} onClick={onBack} />
+
+      <header className="space-y-3">
+        <ListingBadge type={opp.listingType} />
+        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight focus-visible:outline-none">
+          {opp.roleTitle}
+          <span className="block text-lg font-medium text-muted-foreground">{opp.companyName}</span>
+        </h1>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+          {opp.city && (
+            <li className="inline-flex items-center gap-1.5">
+              <MapPin aria-hidden="true" className="size-4" /> {opp.city}
+            </li>
+          )}
+          {opp.subDiscipline && <li>{opp.subDiscipline}</li>}
+          {opp.deadline && (
+            <li className="inline-flex items-center gap-1.5">
+              <CalendarClock aria-hidden="true" className="size-4" /> Apply by {formatDeadline(opp.deadline)}
+            </li>
+          )}
+        </ul>
+        <div className="flex flex-wrap items-center gap-4">
+          {opp.sourceUrl && (
+            <ExternalLink href={opp.sourceUrl} className="text-sm">
+              {opp.listingType === 'target_firm' ? 'Where we found this firm' : 'View job posting'} (
+              {hostname(opp.sourceUrl)})
+            </ExternalLink>
+          )}
+          <Button variant="ghost" size="sm" className="ml-auto text-danger" onClick={() => setConfirmRemove(true)}>
+            <Trash2 aria-hidden="true" /> Remove
+          </Button>
+        </div>
+      </header>
+
+      {opp.rawDescription && (
+        <Card aria-labelledby="desc-heading">
+          <CardTitle id="desc-heading" className="text-base">
+            {opp.listingType === 'manual' ? 'Job description' : 'Summary'}
+          </CardTitle>
+          <p className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">{opp.rawDescription}</p>
+        </Card>
+      )}
+
+      <DossierSection
+        opp={opp}
+        task={dossierTask}
+        webSearch={aiConfig.webSearchAvailable}
+        aiReady={aiConfig.isReady}
+      />
+      <FitCheckSection opp={opp} task={fitTask} resume={resume} aiReady={aiConfig.isReady} onGoToProfile={onGoToProfile} />
+
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title={`Remove ${opp.companyName}?`}
+        description="This deletes the opportunity, its dossier and its fit check from this computer. It can’t be undone."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={() => {
+          void removeOpportunity(opp.id).then(onBack)
+        }}
+      />
+    </div>
+  )
+}
+
+function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" onClick={onClick} className="-ml-3">
+      <ArrowLeft aria-hidden="true" /> {label}
+    </Button>
+  )
+}
+
+function ModelFootnote({ at, provider, model }: { at: string; provider: FirmDossier['provider']; model: string }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Generated {formatWhen(at)} with {providerMeta(provider).name}
+      {model ? ` · ${model}` : ''}
+    </p>
+  )
+}
+
+function TaskError({ task, onRetry, extra }: { task: TaskState | undefined; onRetry: () => void; extra?: React.ReactNode }) {
+  if (task?.status !== 'error') return null
+  return (
+    <Alert tone="danger" className="mb-4">
+      <TriangleAlert aria-hidden="true" />
+      <div className="space-y-3">
+        <p>{task.message}</p>
+        <div className="flex flex-wrap gap-2">
+          {extra}
+          {task.code !== 'resume_missing' && (
+            <Button size="sm" variant="secondary" onClick={onRetry}>
+              <RefreshCw aria-hidden="true" /> Try again
+            </Button>
+          )}
+        </div>
+      </div>
+    </Alert>
+  )
+}
+
+// --- Firm Dossier (REQ-DISC-06/07) -------------------------------------------------
+
+function DossierSection({
+  opp,
+  task,
+  webSearch,
+  aiReady
+}: {
+  opp: Opportunity
+  task: TaskState | undefined
+  webSearch: boolean
+  aiReady: boolean
+}) {
+  const running = task?.status === 'running'
+  const dossier = opp.dossier
+  const start = () => {
+    clearTask(taskKeys.dossier(opp.id))
+    void generateDossier(opp.id)
+  }
+
+  return (
+    <Card aria-labelledby="dossier-heading" aria-busy={running}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <CardTitle id="dossier-heading" className="flex items-center gap-2">
+            <FileSearch aria-hidden="true" className="size-5 text-primary" /> Firm Dossier
+          </CardTitle>
+          <CardDescription>
+            {webSearch
+              ? 'Researched with live web search. Every project links to the page it came from.'
+              : 'Your AI provider can’t search the web, so the dossier is built from the job description only.'}
+          </CardDescription>
+        </div>
+        {dossier && !running && (
+          <Button variant="secondary" size="sm" onClick={start} disabled={!aiReady}>
+            <RefreshCw aria-hidden="true" /> Regenerate
+          </Button>
+        )}
+      </div>
+
+      <div aria-live="polite">
+        {running && (
+          <div className="space-y-4">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              Researching {opp.companyName}… This usually takes 30 seconds to 2 minutes.{' '}
+              <Elapsed startedAt={task.startedAt} />
+            </p>
+            <SkeletonCards count={2} />
+          </div>
+        )}
+        <TaskError task={task} onRetry={start} />
+      </div>
+
+      {!running && !dossier && (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">
+            Get an overview of {opp.companyName}: office locations, specialties, the software they use, and real projects
+            they’ve worked on.
+          </p>
+          <Button onClick={start} disabled={!aiReady}>
+            <FileSearch aria-hidden="true" /> Generate Firm Dossier
+          </Button>
+          {!aiReady && <p className="text-sm text-muted-foreground">Set up an AI provider in Settings first.</p>}
+        </div>
+      )}
+
+      {!running && dossier && <DossierBody dossier={dossier} />}
+    </Card>
+  )
+}
+
+function DossierBody({ dossier }: { dossier: FirmDossier }) {
+  return (
+    <div className="space-y-6">
+      {!dossier.usedWebSearch && (
+        <Alert tone="info">
+          <TriangleAlert aria-hidden="true" />
+          Based only on the job description. Nothing here was checked against the web.
+        </Alert>
+      )}
+      <section aria-labelledby="overview-h" className="space-y-2">
+        <h3 id="overview-h" className="text-sm font-semibold">
+          Overview
+        </h3>
+        <p className="text-sm leading-relaxed">{dossier.overview}</p>
+        {dossier.website && (
+          <ExternalLink href={dossier.website} className="text-sm">
+            {hostname(dossier.website)}
+          </ExternalLink>
+        )}
+      </section>
+
+      <div className="grid gap-6 md:grid-cols-3">
+        <TagGroup id="offices-h" title="Office locations" items={dossier.officeLocations} empty="None found" />
+        <TagGroup id="spec-h" title="Primary specialties" items={dossier.specialties} empty="None found" />
+        <TagGroup id="skills-h" title="Technical skills & software" items={dossier.technicalSkills} empty="None mentioned" />
+      </div>
+
+      <section aria-labelledby="projects-h" className="space-y-3">
+        <h3 id="projects-h" className="text-sm font-semibold">
+          Notable projects
+        </h3>
+        {dossier.projects.length > 0 ? (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {dossier.projects.map((p) => (
+              <li key={p.sourceUrl + p.name} className="space-y-2 rounded-lg border border-border p-4">
+                <p className="font-medium">{p.name}</p>
+                {p.location && (
+                  <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin aria-hidden="true" className="size-3.5" /> {p.location}
+                  </p>
+                )}
+                <p className="text-sm leading-relaxed">{p.summary}</p>
+                <ExternalLink href={p.sourceUrl} className="text-sm">
+                  Source: {hostname(p.sourceUrl)}
+                </ExternalLink>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Alert tone="warning">
+            <SearchX aria-hidden="true" />
+            <div>
+              <p className="font-medium">No verified projects found</p>
+              <p className="mt-1">{dossier.noProjectsReason}</p>
+            </div>
+          </Alert>
+        )}
+      </section>
+
+      <SourceList sources={dossier.sources} />
+      <ModelFootnote at={dossier.generatedAt} provider={dossier.provider} model={dossier.model} />
+    </div>
+  )
+}
+
+function TagGroup({ id, title, items, empty }: { id: string; title: string; items: string[]; empty: string }) {
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <h3 id={id} className="text-sm font-semibold">
+        {title}
+      </h3>
+      {items.length ? (
+        <ul className="flex flex-wrap gap-1.5">
+          {items.map((t) => (
+            <li key={t}>
+              <Badge>{t}</Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      )}
+    </section>
+  )
+}
+
+// --- Fit Check (REQ-FIT-01–03) -----------------------------------------------------
+
+function FitCheckSection({
+  opp,
+  task,
+  resume,
+  aiReady,
+  onGoToProfile
+}: {
+  opp: Opportunity
+  task: TaskState | undefined
+  resume: DocumentRecord | null | undefined
+  aiReady: boolean
+  onGoToProfile: () => void
+}) {
+  const running = task?.status === 'running'
+  const fit = opp.fitCheck
+  const [noResume, setNoResume] = React.useState(false)
+
+  const start = () => {
+    clearTask(taskKeys.fit(opp.id))
+    // REQ-FIT-03: without a Master Resume, send the user to Profile instead of calling the AI.
+    if (resume === null) {
+      setNoResume(true)
+      return
+    }
+    setNoResume(false)
+    void runFitCheck(opp.id)
+  }
+
+  const stale = fit && resume && resume.updatedAt !== fit.resumeUpdatedAt
+  const goToProfile = (
+    <Button size="sm" onClick={onGoToProfile}>
+      <UserRound aria-hidden="true" /> Go to Profile
+    </Button>
+  )
+
+  return (
+    <Card aria-labelledby="fit-heading" aria-busy={running}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <CardTitle id="fit-heading" className="flex items-center gap-2">
+            <Gauge aria-hidden="true" className="size-5 text-primary" /> Fit Check
+          </CardTitle>
+          <CardDescription>
+            Compares your Master Resume with this {opp.rawDescription ? 'job description' : 'firm'}
+            {opp.dossier ? ' and its dossier' : ''}. It only credits what your resume actually says.
+          </CardDescription>
+        </div>
+        {fit && !running && (
+          <Button variant="secondary" size="sm" onClick={start} disabled={!aiReady}>
+            <RefreshCw aria-hidden="true" /> Run again
+          </Button>
+        )}
+      </div>
+
+      <div aria-live="polite">
+        {noResume && (
+          <Alert tone="warning" className="mb-4">
+            <TriangleAlert aria-hidden="true" />
+            <div className="space-y-3">
+              <p>Upload your Master Resume in the Profile tab before running a Fit Check.</p>
+              {goToProfile}
+            </div>
+          </Alert>
+        )}
+        <TaskError task={task} onRetry={start} extra={task?.status === 'error' && task.code === 'resume_missing' ? goToProfile : undefined} />
+        {running && (
+          <div className="space-y-4">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              Comparing your resume… <Elapsed startedAt={task.startedAt} />
+            </p>
+            <SkeletonCards count={1} />
+          </div>
+        )}
+      </div>
+
+      {!running && !fit && (
+        <div className="flex flex-col items-start gap-3">
+          <Button onClick={start} disabled={!aiReady || resume === undefined}>
+            <Gauge aria-hidden="true" /> Run Fit Check
+          </Button>
+          {!opp.dossier && !opp.rawDescription && (
+            <p className="text-sm text-muted-foreground">Tip: generate the Firm Dossier first so there’s something to compare against.</p>
+          )}
+        </div>
+      )}
+
+      {!running && fit && (
+        <FitBody fit={fit} stale={Boolean(stale)} />
+      )}
+    </Card>
+  )
+}
+
+function FitBody({ fit, stale }: { fit: FitCheck; stale: boolean }) {
+  return (
+    <div className="space-y-6">
+      {stale && (
+        <Alert tone="info">
+          <TriangleAlert aria-hidden="true" />
+          Your resume has changed since this check. Run it again to see an updated result.
+        </Alert>
+      )}
+      <div className="flex flex-wrap items-center gap-4">
+        <MatchBadge level={fit.matchLevel} />
+        <p className="flex-1 text-sm leading-relaxed">{fit.summary}</p>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <section aria-labelledby="strengths-h" className="space-y-2">
+          <h3 id="strengths-h" className="text-sm font-semibold">
+            Matched strengths
+          </h3>
+          {fit.strengths.length ? (
+            <ul className="space-y-2">
+              {fit.strengths.map((s) => (
+                <li key={s} className="flex gap-2 text-sm">
+                  <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                  {s}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No clear matches found.</p>
+          )}
+        </section>
+        <section aria-labelledby="missing-h" className="space-y-2">
+          <h3 id="missing-h" className="text-sm font-semibold">
+            Missing keywords & software
+          </h3>
+          {fit.missingKeywords.length ? (
+            <ul className="flex flex-wrap gap-1.5">
+              {fit.missingKeywords.map((k) => (
+                <li key={k}>
+                  <Badge tone="warning">{k}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing major is missing.</p>
+          )}
+        </section>
+      </div>
+
+      <section aria-labelledby="suggest-h" className="space-y-2">
+        <h3 id="suggest-h" className="text-sm font-semibold">
+          What to emphasize on your resume
+        </h3>
+        <ol className="space-y-2">
+          {fit.suggestions.map((s) => (
+            <li key={s} className="flex gap-2 rounded-lg bg-surface-2 p-3 text-sm leading-relaxed">
+              <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+              {s}
+            </li>
+          ))}
+        </ol>
+      </section>
+      <ModelFootnote at={fit.generatedAt} provider={fit.provider} model={fit.model} />
+    </div>
+  )
+}
