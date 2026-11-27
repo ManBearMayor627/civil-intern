@@ -116,6 +116,8 @@ CREATE TABLE opportunities (
   status TEXT NOT NULL DEFAULT 'bookmarked',
   dossier_json TEXT,
   fit_check_json TEXT,
+  requirements_json TEXT,   -- required/preferred qualifications extracted from the listing
+  link_check_json TEXT,     -- result of the last live check of source_url (status, site type, reason)
   notes TEXT DEFAULT '',
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
