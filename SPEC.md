@@ -131,6 +131,28 @@ CREATE TABLE cover_letters (
   suggestions_json TEXT DEFAULT '[]',
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Key/value app state. Keys: theme ('light' | 'dark' | 'system'), textScale ('100' | '115' | '125'),
+-- activeProvider ('anthropic' | 'google' | 'openai' | 'custom'), discovery_last (JSON of the most recent discovery run).
+CREATE TABLE app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Per-provider BYOK configuration (REQ-AI-06). Keys are never stored in plain text:
+-- api_key_enc holds Electron safeStorage ciphertext, and key_hint holds only the last four characters.
+CREATE TABLE ai_providers (
+  provider TEXT PRIMARY KEY CHECK (provider IN ('anthropic', 'google', 'openai', 'custom')),
+  api_key_enc BLOB,
+  key_hint TEXT,
+  model TEXT NOT NULL,
+  base_url TEXT,            -- custom OpenAI-compatible endpoints only
+  verified_at TEXT,         -- set when Test Connection succeeds for the saved key/model
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_cover_letters_opportunity ON cover_letters(opportunity_id);
+CREATE INDEX idx_opportunities_status ON opportunities(status);
 ```
 
 ---
