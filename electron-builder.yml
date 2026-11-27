@@ -14,7 +14,8 @@ electronLanguages:
   - en-US
 win:
   target: nsis
-  artifactName: ${productName}-${version}-setup.${ext}
+  # Fixed name so .../releases/latest/download/CivilIntern-Setup.exe always gets the newest version.
+  artifactName: ${productName}-Setup.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

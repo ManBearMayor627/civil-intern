@@ -10,7 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest"><strong>⬇ Download for Windows</strong></a>
+  <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe"><strong>⬇ Download for Windows</strong></a>
+  <br>
+  <sub>Windows 10 or 11 · <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest">release notes</a></sub>
 </p>
 
 ---
@@ -29,7 +31,7 @@ CivilIntern never invents experience, coursework, GPAs, certifications, or softw
 
 ## Download and install (Windows)
 
-1. Go to the [**latest release**](https://github.com/ManBearMayor627/civil-intern/releases/latest) and download **`CivilIntern-<version>-setup.exe`** under *Assets*.
+1. [**Download CivilIntern-Setup.exe**](https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe). This link always gets the newest version.
 2. Open the file you downloaded.
 3. Windows may show **"Windows protected your PC"**, because the app isn't code-signed yet. Click **More info**, then **Run anyway**.
 4. Follow the installer. You can choose the install folder.
