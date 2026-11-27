@@ -1,0 +1,22 @@
+appId: com.civilintern.app
+productName: CivilIntern
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/better-sqlite3/**
+npmRebuild: false
+win:
+  target: nsis
+  artifactName: ${productName}-${version}-setup.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: dmg
+  category: public.app-category.education
+dmg:
+  artifactName: ${productName}-${version}.${ext}

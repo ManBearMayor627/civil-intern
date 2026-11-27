@@ -1,0 +1,149 @@
+import * as React from 'react'
+import { AlertDialog as AD, Checkbox as CheckboxPrimitive, RadioGroup, Tabs as TabsPrimitive } from 'radix-ui'
+import { Check } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from './button'
+
+// ---- Radio cards ------------------------------------------------------------------
+
+export interface RadioCardOption<T extends string> {
+  value: T
+  label: React.ReactNode
+  description?: React.ReactNode
+}
+
+/** Radix RadioGroup rendered as cards: arrow keys move between options, Tab leaves the group. */
+export function RadioCards<T extends string>({
+  value,
+  onValueChange,
+  options,
+  ariaLabel,
+  className
+}: {
+  value: T | undefined
+  onValueChange: (v: T) => void
+  options: RadioCardOption<T>[]
+  ariaLabel: string
+  className?: string
+}) {
+  return (
+    <RadioGroup.Root
+      value={value}
+      onValueChange={(v) => onValueChange(v as T)}
+      aria-label={ariaLabel}
+      className={cn('grid gap-3', className)}
+    >
+      {options.map((o) => (
+        <RadioGroup.Item
+          key={o.value}
+          value={o.value}
+          className="group flex items-start gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary-soft"
+        >
+          <span
+            aria-hidden="true"
+            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-input group-data-[state=checked]:border-primary"
+          >
+            <RadioGroup.Indicator className="size-2 rounded-full bg-primary" />
+          </span>
+          <span className="space-y-0.5">
+            <span className="block text-sm font-medium text-foreground">{o.label}</span>
+            {o.description && <span className="block text-sm text-muted-foreground">{o.description}</span>}
+          </span>
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
+  )
+}
+
+// ---- Tabs -------------------------------------------------------------------------
+
+export const Tabs = TabsPrimitive.Root
+
+export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
+  return <TabsPrimitive.List className={cn('inline-flex flex-wrap gap-1 rounded-lg bg-surface-2 p-1', className)} {...props} />
+}
+
+export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+  return (
+    <TabsPrimitive.Trigger
+      className={cn(
+        'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+export function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+  return <TabsPrimitive.Content className={cn('mt-5', className)} {...props} />
+}
+
+// ---- Alert dialog -----------------------------------------------------------------
+
+/** Modal with trapped focus; Escape closes and focus returns to the trigger. */
+export function SimpleAlertDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  actionLabel = 'OK'
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description: React.ReactNode
+  children?: React.ReactNode
+  actionLabel?: string
+}) {
+  return (
+    <AD.Root open={open} onOpenChange={onOpenChange}>
+      <AD.Portal>
+        <AD.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
+          <AD.Title className="text-lg font-semibold">{title}</AD.Title>
+          <AD.Description className="mt-2 text-sm text-muted-foreground">{description}</AD.Description>
+          {children}
+          <div className="mt-6 flex justify-end">
+            <AD.Action asChild>
+              <Button>{actionLabel}</Button>
+            </AD.Action>
+          </div>
+        </AD.Content>
+      </AD.Portal>
+    </AD.Root>
+  )
+}
+
+// ---- Checkbox ---------------------------------------------------------------------
+
+export function CheckboxField({
+  id,
+  label,
+  checked,
+  onCheckedChange
+}: {
+  id: string
+  label: React.ReactNode
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <CheckboxPrimitive.Root
+        id={id}
+        checked={checked}
+        onCheckedChange={(v) => onCheckedChange(v === true)}
+        className="flex size-5 shrink-0 items-center justify-center rounded border-2 border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+      >
+        <CheckboxPrimitive.Indicator>
+          <Check aria-hidden="true" className="size-3.5 text-primary-foreground" strokeWidth={3} />
+        </CheckboxPrimitive.Indicator>
+      </CheckboxPrimitive.Root>
+      <label htmlFor={id} className="cursor-pointer text-sm text-foreground">
+        {label}
+      </label>
+    </div>
+  )
+}

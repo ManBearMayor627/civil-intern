@@ -1,0 +1,121 @@
+import { basename } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { z } from 'zod'
+import { IPC } from '@shared/ipc'
+import type { AppError, Result } from '@shared/types'
+import {
+  appSettingsPatchSchema,
+  documentTypeSchema,
+  externalUrlSchema,
+  providerIdSchema,
+  providerInputSchema,
+  saveDocumentTextSchema,
+  userProfilePatchSchema
+} from '@shared/schemas'
+import type { DocumentType, ImportDocumentResult } from '@shared/types'
+import { DocumentParseError, parseDocumentFile } from '../services/documentParser'
+import * as profile from '../services/profileService'
+import * as ai from '../services/aiService'
+import { EncryptionUnavailableError } from '../services/keyStore'
+import { getSettings, updateSettings } from '../services/settingsService'
+import { openExternalSafely } from '../services/linkService'
+import { getDbPath } from '../db/database'
+
+type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+
+/** Rejects IPC from anything other than our own renderer (dev server or packaged file). */
+function isTrustedSender(event: IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url ?? ''
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (devUrl && url.startsWith(devUrl)) return true
+  return url.startsWith('file://')
+}
+
+function handle(channel: string, fn: Handler): void {
+  ipcMain.handle(channel, async (event, ...args): Promise<Result<unknown>> => {
+    if (!isTrustedSender(event)) {
+      return { ok: false, error: { code: 'internal', message: 'Request rejected.' } }
+    }
+    try {
+      return { ok: true, data: await fn(event, ...args) }
+    } catch (err) {
+      return { ok: false, error: toAppError(err, channel) }
+    }
+  })
+}
+
+function toAppError(err: unknown, channel: string): AppError {
+  if (err instanceof z.ZodError) {
+    return { code: 'validation', message: err.issues[0]?.message ?? 'Invalid input.' }
+  }
+  if (err instanceof ai.AIServiceError) return err.toAppError()
+  if (err instanceof DocumentImportError) {
+    return { code: err.cause.code, message: err.cause.message, filename: err.filename }
+  }
+  if (err instanceof EncryptionUnavailableError) {
+    return { code: 'encryption_unavailable', message: err.message }
+  }
+  // Log the channel and error type only — never payloads, which may contain keys or resumes.
+  console.error(`[ipc] ${channel} failed:`, err instanceof Error ? err.name : typeof err)
+  return { code: 'internal', message: 'Something went wrong. Please try again.' }
+}
+
+export function registerIpcHandlers(): void {
+  handle(IPC.settingsGet, () => getSettings())
+  handle(IPC.settingsUpdate, (_e, patch) => updateSettings(appSettingsPatchSchema.parse(patch)))
+
+  handle(IPC.aiGetConfig, () => ai.getConfigSnapshot())
+  handle(IPC.aiTestConnection, (_e, input) => ai.testConnection(providerInputSchema.parse(input)))
+  handle(IPC.aiSaveProvider, (_e, input) => ai.saveProvider(providerInputSchema.parse(input)))
+  handle(IPC.aiRemoveKey, (_e, provider) => ai.removeKey(providerIdSchema.parse(provider)))
+  handle(IPC.aiSetActiveProvider, (_e, provider) => ai.switchActiveProvider(providerIdSchema.parse(provider)))
+
+  handle(IPC.profileGet, () => profile.getProfile())
+  handle(IPC.profileUpdate, (_e, patch) => profile.updateProfile(userProfilePatchSchema.parse(patch)))
+
+  handle(IPC.documentsList, () => profile.listDocuments())
+  handle(IPC.documentsImport, (e, type) => importDocument(e, documentTypeSchema.parse(type)))
+  handle(IPC.documentsSaveText, (_e, input) => {
+    const v = saveDocumentTextSchema.parse(input)
+    return profile.upsertDocument(v.type, v.text.trim(), v.originalFilename)
+  })
+  handle(IPC.documentsRemove, (_e, type) => {
+    profile.removeDocument(documentTypeSchema.parse(type))
+    return null
+  })
+
+  handle(IPC.linksOpenExternal, (_e, url) => openExternalSafely(externalUrlSchema.parse(url)))
+
+  handle(IPC.appInfo, () => ({ version: app.getVersion(), dbPath: getDbPath(), platform: process.platform }))
+}
+
+class DocumentImportError extends Error {
+  constructor(
+    public override readonly cause: DocumentParseError,
+    public readonly filename: string
+  ) {
+    super(cause.message)
+  }
+}
+
+/** REQ-PROF-01/02: pick a file in Main, extract its text, and store it. */
+async function importDocument(event: IpcMainInvokeEvent, type: DocumentType): Promise<ImportDocumentResult> {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  const options: Electron.OpenDialogOptions = {
+    title: type === 'master_resume' ? 'Choose your Master Resume' : 'Choose your Base Cover Letter',
+    properties: ['openFile'],
+    filters: [{ name: 'Resume or letter (PDF, Word)', extensions: ['pdf', 'docx'] }]
+  }
+  const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+  const filePath = picked.filePaths[0]
+  if (picked.canceled || !filePath) return { status: 'canceled' }
+
+  try {
+    const parsed = await parseDocumentFile(filePath)
+    const document = profile.upsertDocument(type, parsed.text, basename(filePath))
+    return { status: 'imported', document, pageCount: parsed.pageCount }
+  } catch (err) {
+    if (err instanceof DocumentParseError) throw new DocumentImportError(err, basename(filePath))
+    throw err
+  }
+}

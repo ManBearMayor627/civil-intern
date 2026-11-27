@@ -1,0 +1,131 @@
+import * as React from 'react'
+import {
+  Briefcase,
+  FileText,
+  HardHat,
+  KanbanSquare,
+  Search,
+  Settings as SettingsIcon,
+  TriangleAlert,
+  UserRound,
+  type LucideIcon
+} from 'lucide-react'
+import { useApp } from '@/app-context'
+import { cn } from '@/lib/utils'
+import { providerMeta } from '@/lib/providers'
+import { Button } from '@/components/ui/button'
+import { Badge, Card } from '@/components/ui/primitives'
+import { Onboarding } from '@/views/Onboarding'
+import { SettingsView } from '@/views/Settings'
+import { ProfileView } from '@/views/Profile'
+
+type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
+
+const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milestone: string }[] = [
+  { id: 'discover', label: 'Discover', icon: Search, blurb: 'Find Summer 2027 postings and target firms, or import from Handshake.', milestone: 'Discovery & Firm Dossiers' },
+  { id: 'tracker', label: 'Tracker', icon: KanbanSquare, blurb: 'Track every application on a Kanban board or sortable table.', milestone: 'Application Tracker' },
+  { id: 'workshop', label: 'Cover Letters', icon: FileText, blurb: 'Draft, review, and export tailored cover letters.', milestone: 'Cover Letter Workshop' },
+  { id: 'profile', label: 'Profile', icon: UserRound, blurb: 'Upload your Master Resume and set target cities and sub-disciplines.', milestone: 'Profile & Documents' },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon, blurb: '', milestone: '' }
+]
+
+export function App() {
+  const { aiConfig } = useApp()
+  const [skippedOnboarding, setSkippedOnboarding] = React.useState(false)
+  const [view, setView] = React.useState<ViewId>('discover')
+  const mainRef = React.useRef<HTMLElement>(null)
+
+  if (!aiConfig.isReady && !skippedOnboarding) {
+    return <Onboarding onSkip={() => setSkippedOnboarding(true)} />
+  }
+
+  const go = (id: ViewId) => {
+    setView(id)
+    // Move focus into the new view so keyboard users don't have to tab back through the nav.
+    requestAnimationFrame(() => mainRef.current?.focus())
+  }
+
+  const current = NAV.find((n) => n.id === view) ?? NAV[0]
+  const active = aiConfig.activeProvider ? providerMeta(aiConfig.activeProvider) : null
+
+  return (
+    <div className="flex h-full">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+
+      <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
+        <div className="flex items-center gap-2 px-5 py-5 text-base font-semibold">
+          <HardHat aria-hidden="true" className="size-5 text-primary" />
+          CivilIntern
+        </div>
+        <nav aria-label="Main" className="flex-1 px-3">
+          <ul className="space-y-1">
+            {NAV.map(({ id, label, icon: Icon }) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  onClick={() => go(id)}
+                  aria-current={view === id ? 'page' : undefined}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    view === id && 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground'
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-4" />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-border p-4 text-xs">
+          {active && aiConfig.isReady ? (
+            <p className="text-muted-foreground">
+              AI: <span className="font-medium text-foreground">{active.name}</span>
+            </p>
+          ) : (
+            <Button variant="link" size="sm" onClick={() => go('settings')} className="text-xs">
+              <TriangleAlert aria-hidden="true" /> Set up an AI provider
+            </Button>
+          )}
+        </div>
+      </aside>
+
+      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none">
+        <div className="mx-auto max-w-5xl px-8 py-10">
+          {view === 'settings' ? (
+            <SettingsView />
+          ) : view === 'profile' ? (
+            <ProfileView />
+          ) : (
+            <ComingSoon title={current.label} blurb={current.blurb} milestone={current.milestone} />
+          )}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function ComingSoon({ title, blurb, milestone }: { title: string; blurb: string; milestone: string }) {
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{blurb}</p>
+      </header>
+      <Card className="flex flex-col items-start gap-3">
+        <Badge tone="info">
+          <Briefcase aria-hidden="true" /> Coming in a later milestone
+        </Badge>
+        <p className="text-sm text-muted-foreground">
+          {milestone} isn’t built yet. Milestone 1 sets up the secure app shell, local database, and AI provider
+          connection that this view will use.
+        </p>
+      </Card>
+    </div>
+  )
+}
