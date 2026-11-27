@@ -3,7 +3,15 @@
  * module for a model; it never imports a provider package directly. Main process only.
  */
 import { createHash } from 'node:crypto'
-import { APICallError, RetryError, generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai'
+import {
+  APICallError,
+  RetryError,
+  generateText,
+  streamText,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet
+} from 'ai'
 import { z } from 'zod'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -18,6 +26,7 @@ import type {
   SourceLink,
   TestConnectionResult
 } from '@shared/types'
+import { logAIError } from './errorLog'
 import * as keyStore from './keyStore'
 import { resolveRedirectLinks } from './linkCheck'
 import { getActiveProvider, setActiveProvider } from './settingsService'
@@ -120,6 +129,71 @@ function webSearchTools(
   }
 }
 
+// --- Streaming long calls -----------------------------------------------------------
+
+/*
+ * Long AI calls are streamed rather than awaited as one response. Some home routers, ISPs and
+ * security tools cut any HTTPS request that has sent no data for ~60 seconds, and a web search
+ * (plus the model's thinking) regularly takes longer than that. Streaming keeps bytes flowing:
+ * Anthropic sends ping events, and Gemini streams thought summaries when asked to
+ * (includeThoughts); without them Gemini is silent until it has finished searching.
+ */
+
+interface StreamArgs {
+  model: LanguageModel
+  system: string
+  tools?: ToolSet
+  maxOutputTokens: number
+  maxRetries: number
+  abortSignal: AbortSignal
+  input: { prompt: string } | { messages: ModelMessage[] }
+}
+
+/** Provider options that make the provider emit data while it works. */
+function keepAliveOptions(provider: AIProviderId, withThoughts: boolean) {
+  return provider === 'google' && withThoughts
+    ? { google: { thinkingConfig: { includeThoughts: true } } }
+    : undefined
+}
+
+/** Thought summaries count against Gemini's output budget, so give it more room. */
+function outputBudget(provider: AIProviderId, base: number): number {
+  return provider === 'google' ? base * 3 : base
+}
+
+async function streamOnce(provider: AIProviderId, args: StreamArgs, withThoughts: boolean) {
+  // The stream's own promises reject with a generic "no output" error; keep the real cause.
+  let streamError: unknown
+  const { input, ...rest } = args
+  const common = {
+    ...rest,
+    providerOptions: keepAliveOptions(provider, withThoughts),
+    onError: ({ error }: { error: unknown }) => {
+      streamError ??= error
+    }
+  }
+  const s = 'messages' in input ? streamText({ ...common, messages: input.messages }) : streamText({ ...common, prompt: input.prompt })
+  try {
+    const [text, steps] = await Promise.all([s.text, s.steps])
+    return { text, steps }
+  } catch (err) {
+    throw streamError ?? err
+  }
+}
+
+/**
+ * Runs a streamed call and returns the final text and steps. If a model rejects the thinking
+ * option (an older, non-thinking Gemini), retries once without it.
+ */
+async function streamCall(provider: AIProviderId, args: StreamArgs) {
+  try {
+    return await streamOnce(provider, args, true)
+  } catch (err) {
+    if (provider === 'google' && isBadRequest(err)) return streamOnce(provider, args, false)
+    throw err
+  }
+}
+
 function webSearchUnavailable(): AIServiceError {
   return new AIServiceError(
     'web_search_unavailable',
@@ -142,17 +216,18 @@ export async function researchWithWebSearch(opts: {
   if (!supportsWebSearch(cfg.provider)) throw webSearchUnavailable()
 
   const run = (variant: 'new' | 'basic') =>
-    generateText({
+    streamCall(cfg.provider, {
       model: createModel(cfg),
       system: opts.system,
-      prompt: opts.prompt,
+      input: { prompt: opts.prompt },
       tools: webSearchTools(cfg, opts.maxSearches ?? 6, variant, opts.blockedDomains),
-      maxOutputTokens: 8000,
+      maxOutputTokens: outputBudget(cfg.provider, 8000),
       maxRetries: 1,
-      abortSignal: AbortSignal.timeout(240_000)
+      abortSignal: AbortSignal.timeout(300_000)
     })
 
   let result: Awaited<ReturnType<typeof run>>
+  const startedAt = Date.now()
   try {
     const variant = cfg.provider === 'anthropic' ? anthropicSearchVersion(cfg.model) : 'new'
     try {
@@ -163,6 +238,7 @@ export async function researchWithWebSearch(opts: {
       else throw err
     }
   } catch (err) {
+    logAIError({ operation: 'web_research', provider: cfg.provider, model: cfg.model, startedAt, error: err })
     throw toAIServiceError(err, cfg.provider)
   }
 
@@ -194,17 +270,19 @@ ${jsonSchema}`
   const messages: ModelMessage[] = [{ role: 'user', content: opts.prompt }]
   for (let attempt = 0; attempt < 2; attempt++) {
     let text: string
+    const startedAt = Date.now()
     try {
-      const result = await generateText({
+      const result = await streamCall(cfg.provider, {
         model,
         system,
-        messages,
-        maxOutputTokens: 8000,
+        input: { messages: [...messages] },
+        maxOutputTokens: outputBudget(cfg.provider, 8000),
         maxRetries: 1,
-        abortSignal: AbortSignal.timeout(180_000)
+        abortSignal: AbortSignal.timeout(240_000)
       })
       text = result.text
     } catch (err) {
+      logAIError({ operation: `structured:${opts.label}`, provider: cfg.provider, model: cfg.model, startedAt, error: err })
       throw toAIServiceError(err, cfg.provider)
     }
 
@@ -333,6 +411,7 @@ export async function testConnection(input: ProviderInput): Promise<TestConnecti
       abortSignal: AbortSignal.timeout(30_000)
     })
   } catch (err) {
+    logAIError({ operation: 'test_connection', provider: cfg.provider, model: cfg.model, startedAt: started, error: err })
     throw toAIServiceError(err, cfg.provider)
   }
 
@@ -395,6 +474,13 @@ export function toAIServiceError(err: unknown, provider: AIProviderId): AIServic
   const Name = name.charAt(0).toUpperCase() + name.slice(1)
   const inner = RetryError.isInstance(err) ? err.lastError : err
 
+  if (isDroppedConnection(inner)) {
+    return new AIServiceError(
+      'network',
+      `The connection to ${name} was closed partway through a long request. Something on your network (a router, firewall, VPN or security software) may be cutting off long connections. Try again, or try a different network.`
+    )
+  }
+
   // The SDK wraps failed fetches as an APICallError with no HTTP status.
   if (APICallError.isInstance(inner) && inner.statusCode === undefined) {
     return networkError(provider, name)
@@ -440,6 +526,14 @@ function networkError(provider: AIProviderId, name: string): AIServiceError {
       ? 'Couldn’t reach the custom endpoint. Check the base URL and that the server is running.'
       : `Couldn’t reach ${name}. Check your internet connection and try again.`
   )
+}
+
+/** The server or something in between closed an established connection mid-request. */
+function isDroppedConnection(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const cause = (err as { cause?: { code?: string; message?: string } }).cause
+  if (cause?.code === 'UND_ERR_SOCKET' || cause?.code === 'ECONNRESET') return true
+  return /other side closed|socket hang up|terminated/i.test(`${err.message} ${cause?.message ?? ''}`)
 }
 
 function isNetworkError(err: unknown): boolean {
