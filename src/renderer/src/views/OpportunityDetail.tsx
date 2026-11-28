@@ -37,7 +37,7 @@ import {
 } from '@/lib/discover-store'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardDescription, CardTitle, Input, Label, Textarea } from '@/components/ui/primitives'
-import { ConfirmDialog } from '@/components/ui/radix'
+import { CheckboxField, ConfirmDialog } from '@/components/ui/radix'
 import { ExternalLink } from '@/components/ExternalLink'
 import {
   Elapsed,
@@ -338,8 +338,14 @@ function ResumeSentFields({ opp, onSave }: { opp: Opportunity; onSave: (v: Oppor
     const same = (value === null && current === null) || (value && current && value.label === current.label && value.date === current.date && value.note === current.note)
     if (!same) onSave(value)
   }
+  const needsLabel = !label.trim() && (!!date || !!note.trim())
   return (
     <fieldset className="mt-5 grid gap-4 border-t border-border pt-4 md:grid-cols-[1fr_12rem_1fr]">
+      {needsLabel && (
+        <p role="alert" className="text-sm text-warning md:col-span-3">
+          Add the file name you sent so this can be saved.
+        </p>
+      )}
       <legend className="sr-only">Resume sent</legend>
       <div className="space-y-2">
         <Label htmlFor="sent-label">Resume sent (file name)</Label>
@@ -387,11 +393,7 @@ function TailoringSection({
     clearTask(taskKeys.tailor(opp.id))
     void tailoringTips(opp.id)
   }
-  const toggle = (id: string, done: boolean) => {
-    if (!tips) return
-    const ids = tips.items.filter((t) => (t.id === id ? done : t.done)).map((t) => t.id)
-    void updateOpportunity(opp.id, { tailoringDone: ids })
-  }
+  const toggle = (id: string, done: boolean) => void updateOpportunity(opp.id, { tailoringItem: { id, done } })
   return (
     <Card aria-labelledby="tailor-heading" aria-busy={running}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -436,28 +438,28 @@ function TailoringSection({
           ) : (
             <ul className="space-y-3">
               {tips.items.map((t) => (
-                <li key={t.id} className="flex gap-3 rounded-lg border border-border p-3">
-                  <input
+                <li key={t.id} className="rounded-lg border border-border p-3">
+                  <CheckboxField
                     id={`tip-${t.id}`}
-                    type="checkbox"
                     checked={t.done}
-                    onChange={(e) => toggle(t.id, e.target.checked)}
-                    className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
+                    onCheckedChange={(done) => toggle(t.id, done)}
+                    label={
+                      <span className={`block space-y-1 ${t.done ? 'text-muted-foreground line-through' : ''}`}>
+                        <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.kind}</span>
+                        <span className="block">“{t.original}”</span>
+                        <span className="block font-medium">→ {t.change || 'Remove this.'}</span>
+                        <span className="block text-muted-foreground">{t.reason}</span>
+                      </span>
+                    }
                   />
-                  <label htmlFor={`tip-${t.id}`} className={`space-y-1 text-sm ${t.done ? 'text-muted-foreground line-through' : ''}`}>
-                    <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.kind}</span>
-                    <span className="block">“{t.original}”</span>
-                    <span className="block font-medium">→ {t.change || 'Remove this.'}</span>
-                    <span className="block text-muted-foreground">{t.reason}</span>
-                  </label>
                 </li>
               ))}
             </ul>
           )}
           {tips.droppedCount > 0 && (
             <p className="text-xs text-muted-foreground">
-              {tips.droppedCount} tip{tips.droppedCount === 1 ? ' was' : 's were'} left out because {tips.droppedCount === 1 ? 'it' : 'they'} would have added
-              something your resume doesn’t show.
+              {tips.droppedCount} tip{tips.droppedCount === 1 ? ' was' : 's were'} left out because {tips.droppedCount === 1 ? 'it' : 'they'} didn’t match
+              your resume’s text or would have added something it doesn’t show.
             </p>
           )}
           <ModelFootnote at={tips.generatedAt} provider={tips.provider} model={tips.model} />

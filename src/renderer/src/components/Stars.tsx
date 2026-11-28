@@ -1,5 +1,6 @@
-import * as React from 'react'
+import { RadioGroup } from 'radix-ui'
 import { Star } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /** REQ-RES-04: what stars are for, wherever they appear. */
@@ -25,8 +26,8 @@ export function StarsDisplay({ value, byStudent }: { value: number | null; byStu
 }
 
 /**
- * Editable 1–5 stars as a radio group: arrow keys move and select, as for any radio group.
- * Choosing the current value again clears it, so the fit check can set it again.
+ * Editable 1–5 stars, a Radix radio group (arrow keys move and select). "Use fit check rating"
+ * hands the stars back to the fit check.
  */
 export function StarsInput({
   id,
@@ -41,42 +42,37 @@ export function StarsInput({
   onChange: (stars: number | null) => void
   disabled?: boolean
 }) {
-  const refs = React.useRef<(HTMLButtonElement | null)[]>([])
-  const focusIndex = Math.max(0, (value ?? 1) - 1)
-
-  const onKeyDown = (e: React.KeyboardEvent, n: number) => {
-    const next = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? n + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? n - 1 : null
-    if (next === null || next < 1 || next > 5) return
-    e.preventDefault()
-    refs.current[next - 1]?.focus()
-    onChange(next)
-  }
-
   return (
     <div className="space-y-1.5">
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="flex items-center gap-1">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            ref={(el) => {
-              refs.current[n - 1] = el
-            }}
-            type="button"
-            role="radio"
-            aria-checked={value === n}
-            aria-label={`${n} star${n === 1 ? '' : 's'}`}
-            tabIndex={n - 1 === focusIndex ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onChange(value === n ? null : n)}
-            onKeyDown={(e) => onKeyDown(e, n)}
-            className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50"
-          >
-            <Star aria-hidden="true" className={cn('size-5', value && n <= value ? 'fill-accent text-accent' : 'text-muted-foreground/50')} />
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-1">
+        <RadioGroup.Root
+          value={value ? String(value) : ''}
+          onValueChange={(v) => onChange(Number(v))}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-help`}
+          orientation="horizontal"
+          disabled={disabled}
+          className="flex items-center gap-1"
+        >
+          {[1, 2, 3, 4, 5].map((n) => (
+            <RadioGroup.Item
+              key={n}
+              value={String(n)}
+              aria-label={`${n} star${n === 1 ? '' : 's'}`}
+              className="rounded p-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50"
+            >
+              <Star aria-hidden="true" className={cn('size-5', value && n <= value ? 'fill-accent text-accent' : 'text-muted-foreground/50')} />
+            </RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
         <span className="ml-2 text-xs text-muted-foreground">
           {value ? (byStudent ? 'Set by you' : 'From the fit check') : 'Not rated yet'}
         </span>
+        {byStudent && (
+          <Button variant="ghost" size="sm" onClick={() => onChange(null)} disabled={disabled}>
+            Use fit check rating
+          </Button>
+        )}
       </div>
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {STARS_EXPLAINED}

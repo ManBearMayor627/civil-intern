@@ -164,6 +164,42 @@ export function resumeSkills(resume: string): ResumeSkills {
   }
 }
 
+// --- Resume suggestions: nothing new (REQ-RES-07) -------------------------------------
+
+/** Words that start a sentence or bullet: capitalized by grammar, not because they're names. */
+const SENTENCE_START = /(^|[.!?:;•\-–—]\s+|\n\s*)$/
+
+/**
+ * Anything a change introduces that the resume doesn't contain: numbers (counts, money, percent,
+ * years) and capitalized names (employers, projects, courses, places). Words that start a sentence
+ * are skipped, since a rewritten bullet starts with a capitalized verb. The resume and the original
+ * line both count as support.
+ */
+export function inventedDetails(change: string, resume: string): string[] {
+  const support = resume.toLowerCase()
+  const found: string[] = []
+  for (const m of change.matchAll(/\$?\d[\d,.]*(?:\s?(?:%|k|K|M|million|billion))?/g)) {
+    // Part of a name like "Civil 3D", "P6" or "SRH-2D", not a figure.
+    const end = (m.index ?? 0) + m[0].length
+    if (/[A-Za-z]/.test(change[end] ?? '') || /[A-Za-z-]/.test(change[(m.index ?? 0) - 1] ?? '')) continue
+    const token = m[0].trim().replace(/[.,]$/, '')
+    const digits = token.replace(/[^\d.]/g, '')
+    if (!digits) continue
+    // Money, percent and size figures must appear as written; plain numbers as whole numbers
+    // (so the "3" of "3.3 GPA" doesn't count as support for "3 projects").
+    const supported = /[$%kKM]|million|billion/.test(token)
+      ? support.includes(token.toLowerCase())
+      : new RegExp(`(?<![\\d.])${digits.replace(/\./g, '\\.')}(?!\\.?\\d|[a-z])`).test(support)
+    if (!supported) found.push(token)
+  }
+  for (const m of change.matchAll(/[A-Z][A-Za-z&'’-]*/g)) {
+    const before = change.slice(0, m.index)
+    if (SENTENCE_START.test(before)) continue
+    if (!support.includes(m[0].toLowerCase())) found.push(m[0])
+  }
+  return found
+}
+
 // --- Gate 4: resume copying -----------------------------------------------------------
 
 const PARROT_RUN = 8

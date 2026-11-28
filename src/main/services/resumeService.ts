@@ -18,7 +18,7 @@ import type {
   TailoringTips
 } from '@shared/types'
 import { resumeChangesSchema } from '@shared/schemas'
-import { findBanned, unsupportedTerms } from '@shared/letterQuality'
+import { findBanned, inventedDetails, unsupportedTerms } from '@shared/letterQuality'
 import * as ai from './aiService'
 import { getBannedPhrases } from './coverLetterService'
 import { AppFailure } from './errors'
@@ -71,8 +71,9 @@ function locate(text: string, snippet: string): string | null {
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 /**
- * The honesty screens (REQ-RES-07, REQ-RES-12): the original must be in the resume, and the
- * change may not name anything unsupported or add a banned phrase. Returns kept and dropped.
+ * The honesty screens (REQ-RES-07, REQ-RES-12): the original must be in the resume, and a
+ * rewritten line may not add a tool, credential, number or name the resume lacks, or a banned
+ * phrase. Returns the kept changes and how many were dropped.
  */
 function screen(raw: { kind: ResumeChange['kind']; original: string; change: string; reason: string; pattern?: string }[], resume: string) {
   const banned = getBannedPhrases()
@@ -81,12 +82,15 @@ function screen(raw: { kind: ResumeChange['kind']; original: string; change: str
   const seen = new Set<string>()
   for (const c of raw) {
     const original = locate(resume, c.original)
+    // Order and Cut "changes" are instructions ("Move this above…"), not resume text.
+    const rewrites = c.kind === 'Wording' || c.kind === 'Emphasis'
     const ok =
       original !== null &&
       !seen.has(norm(original)) &&
-      (c.kind === 'Cut' || c.kind === 'Order' || c.change.trim() !== '') &&
+      (!rewrites || c.change.trim() !== '') &&
       norm(c.change) !== norm(original) &&
       unsupportedTerms(c.change, resume).length === 0 &&
+      (!rewrites || inventedDetails(c.change, resume).length === 0) &&
       findBanned(c.change, banned).length === 0
     if (!ok || original === null) {
       dropped++
@@ -193,7 +197,9 @@ ${clip(resume, 30_000)}
     })
 
     const { kept: fresh, dropped } = screen(structured.data.changes, resume)
-    const already = new Set(kept.map((i) => norm(i.original) + '|' + norm(i.change)))
+    // Read the list again: the student may have ticked or added items during the AI call.
+    const latest = readPlans().find((p) => p.target === input.target)?.items.filter((i) => i.status !== 'suggested') ?? []
+    const already = new Set(latest.map((i) => norm(i.original) + '|' + norm(i.change)))
     const now = new Date().toISOString()
     const added: ResumePlanItem[] = fresh
       .filter((c) => !already.has(norm(c.original) + '|' + norm(c.change)))
@@ -202,7 +208,7 @@ ${clip(resume, 30_000)}
     // REQ-RES-09: keep the to-do list; replace only the previous run's undecided suggestions.
     const plan: ResumePlan = {
       target: input.target,
-      items: [...kept, ...added],
+      items: [...latest, ...added],
       postings: opps.map((o) => ({ id: o.id, label: `${o.roleTitle} · ${o.companyName}` })),
       updatedAt: now
     }
@@ -249,8 +255,12 @@ ${clip(resume, 30_000)}
     const screened = screen(structured.data.changes, resume)
     const kept = screened.kept.filter((c) => !listed.has(norm(c.original))).slice(0, 5)
     const dropped = screened.dropped
+    // Keep ticks for tips that come back unchanged.
+    const ticked = new Set(
+      (opp.tailoring?.items ?? []).filter((t) => t.done).map((t) => norm(t.original) + '|' + norm(t.change))
+    )
     const tips: TailoringTips = {
-      items: kept.map((c) => ({ ...c, done: false })),
+      items: kept.map((c) => ({ ...c, done: ticked.has(norm(c.original) + '|' + norm(c.change)) })),
       droppedCount: dropped,
       provider: structured.provider,
       model: structured.model,

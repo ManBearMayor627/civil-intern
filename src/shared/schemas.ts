@@ -257,8 +257,8 @@ export const opportunityPatchSchema = z
       })
       .strict()
       .nullable(),
-    /** Ids of tailoring tips ticked off. */
-    tailoringDone: z.array(z.string().min(1).max(64)).max(20)
+    /** Ticks one tailoring tip on or off. */
+    tailoringItem: z.object({ id: z.string().min(1).max(64), done: z.boolean() }).strict()
   })
   .partial()
   .strict()

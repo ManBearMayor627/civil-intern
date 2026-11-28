@@ -138,6 +138,9 @@ export function createOpportunity(input: NewOpportunity): Opportunity {
   return getOpportunity(id)
 }
 
+/** REQ-RES-02: stars from the fit check's match level, unless the student set them. */
+const STARS_FROM_FIT: Record<FitCheck['matchLevel'], number> = { Strong: 4, Moderate: 3, Stretch: 2 }
+
 /** Status, deadline and notes changes from the tracker (REQ-TRK-02). */
 export function updateOpportunity(id: string, patch: OpportunityPatch): Opportunity {
   getOpportunity(id) // throws not_found
@@ -148,16 +151,22 @@ export function updateOpportunity(id: string, patch: OpportunityPatch): Opportun
     if (patch.notes !== undefined) db.prepare('UPDATE opportunities SET notes = ? WHERE id = ?').run(patch.notes, id)
     // REQ-RES-03: stars the student sets are theirs; clearing them lets the fit check set them again.
     if (patch.stars !== undefined) {
-      db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = ? WHERE id = ?').run(patch.stars, patch.stars === null ? 0 : 1, id)
+      if (patch.stars === null) {
+        const fit = getOpportunity(id).fitCheck
+        db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = 0 WHERE id = ?').run(fit ? (STARS_FROM_FIT[fit.matchLevel] ?? null) : null, id)
+      } else {
+        db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = 1 WHERE id = ?').run(patch.stars, id)
+      }
     }
     if (patch.resumeSent !== undefined) {
       db.prepare('UPDATE opportunities SET resume_sent_json = ? WHERE id = ?').run(patch.resumeSent ? JSON.stringify(patch.resumeSent) : null, id)
     }
-    if (patch.tailoringDone !== undefined) {
+    if (patch.tailoringItem !== undefined) {
+      // One item at a time, so two quick ticks can't overwrite each other.
       const tips = getOpportunity(id).tailoring
+      const item = patch.tailoringItem
       if (tips) {
-        const done = new Set(patch.tailoringDone)
-        const next: TailoringTips = { ...tips, items: tips.items.map((t) => ({ ...t, done: done.has(t.id) })) }
+        const next: TailoringTips = { ...tips, items: tips.items.map((t) => (t.id === item.id ? { ...t, done: item.done } : t)) }
         db.prepare('UPDATE opportunities SET tailoring_json = ? WHERE id = ?').run(JSON.stringify(next), id)
       }
     }
@@ -192,9 +201,6 @@ export function saveDossier(id: string, dossier: FirmDossier): Opportunity {
     .run(JSON.stringify(dossier), id)
   return getOpportunity(id)
 }
-
-/** REQ-RES-02: stars from the fit check's match level, unless the student set them. */
-const STARS_FROM_FIT: Record<FitCheck['matchLevel'], number> = { Strong: 4, Moderate: 3, Stretch: 2 }
 
 export function saveFitCheck(id: string, fitCheck: FitCheck): Opportunity {
   getDb()

@@ -211,11 +211,11 @@ export interface OpportunityPatch {
   /** YYYY-MM-DD, or null to clear. */
   deadline?: string | null
   notes?: string
-  /** Sets the stars as the student's own (1–5); null clears them so the fit check sets them again. */
+  /** Sets the stars as the student's own (1–5); null goes back to the fit check's stars. */
   stars?: number | null
   resumeSent?: ResumeSent | null
-  /** Ids of tailoring tips the student has ticked off. */
-  tailoringDone?: string[]
+  /** Ticks one tailoring tip on or off. */
+  tailoringItem?: { id: string; done: boolean }
 }
 
 /** A web page returned by the provider's search tool. */

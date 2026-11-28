@@ -12,6 +12,8 @@ import { StarsDisplay, STARS_EXPLAINED } from '@/components/Stars'
 
 const ALL = 'All'
 const MAX_POSTINGS = 4
+/** When a run started, for the elapsed timer (outside the component: it's only used in handlers). */
+const now = () => Date.now()
 
 /** Highest stars first (unrated last), then the most recently saved (REQ-RES-05). */
 function byStarsThenNewest(a: Opportunity, b: Opportunity): number {
@@ -35,6 +37,7 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
   const [error, setError] = React.useState<string | null>(null)
   const [dropped, setDropped] = React.useState(0)
   const [copied, setCopied] = React.useState(false)
+  const targetRef = React.useRef('')
 
   React.useEffect(() => {
     void ensureLoaded()
@@ -52,8 +55,12 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
     () => (opportunities ?? []).filter((o) => current === ALL || o.subDiscipline === current).sort(byStarsThenNewest),
     [opportunities, current]
   )
-  const chosen = picked ?? candidates.slice(0, MAX_POSTINGS).map((o) => o.id)
+  // Only postings that still exist (one may have been removed in My Applications).
+  const chosen = (picked ?? candidates.slice(0, MAX_POSTINGS).map((o) => o.id)).filter((id) => candidates.some((o) => o.id === id))
   const plan = plans?.find((p) => p.target === current) ?? null
+  React.useEffect(() => {
+    targetRef.current = current
+  }, [current])
 
   const choose = (t: string) => {
     setTarget(t)
@@ -68,11 +75,12 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
 
   const run = async () => {
     setError(null)
-    setRunning(Date.now())
+    setRunning(now())
     try {
       const r = await call(window.api.resume.improve({ target: current, opportunityIds: chosen }))
       setPlans((ps) => [r.plan, ...(ps ?? []).filter((p) => p.target !== r.plan.target)])
-      setDropped(r.droppedCount)
+      // Show the count only if the student is still looking at the same resume.
+      if (targetRef.current === r.plan.target) setDropped(r.droppedCount)
     } catch (err) {
       setError(err instanceof ApiError && err.error.code === 'resume_missing' ? 'Upload your Master Resume above first.' : errorMessage(err))
     } finally {
@@ -97,9 +105,13 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
     const lines = todo
       .filter((i) => i.status === 'todo')
       .map((i, n) => `${n + 1}. ${i.kind}: "${i.original}"\n   → ${i.change || 'Remove it.'}`)
-    await navigator.clipboard.writeText(`Changes for ${versionName(current)}:\n\n${lines.join('\n\n')}`)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(`Changes for ${versionName(current)}:\n\n${lines.join('\n\n')}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('Couldn’t copy to the clipboard. Click in the window and try again.')
+    }
   }
 
   return (
@@ -176,8 +188,8 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
             )}
             {dropped > 0 && (
               <p className="text-xs text-muted-foreground">
-                {dropped} suggestion{dropped === 1 ? ' was' : 's were'} left out because {dropped === 1 ? 'it' : 'they'} would have added
-                something your resume doesn’t show.
+                {dropped} suggestion{dropped === 1 ? ' was' : 's were'} left out because {dropped === 1 ? 'it' : 'they'} didn’t match your
+                resume’s text or would have added something it doesn’t show.
               </p>
             )}
           </div>
@@ -220,18 +232,17 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
               </div>
               <ul className="space-y-2">
                 {todo.map((i) => (
-                  <li key={i.id} className="flex gap-3 rounded-lg border border-border p-3 text-sm">
-                    <input
+                  <li key={i.id} className="rounded-lg border border-border p-3">
+                    <CheckboxField
                       id={`todo-${i.id}`}
-                      type="checkbox"
                       checked={i.status === 'done'}
-                      onChange={(e) => void setStatus(i, e.target.checked ? 'done' : 'todo')}
-                      className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
-                      aria-label={`Done: ${i.kind} ${i.original}`}
+                      onCheckedChange={(done) => void setStatus(i, done ? 'done' : 'todo')}
+                      label={
+                        <span className={`block ${i.status === 'done' ? 'text-muted-foreground line-through' : ''}`}>
+                          <ChangeBody item={i} />
+                        </span>
+                      }
                     />
-                    <div className={i.status === 'done' ? 'text-muted-foreground line-through' : ''}>
-                      <ChangeBody item={i} />
-                    </div>
                   </li>
                 ))}
               </ul>
@@ -250,12 +261,12 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
 
 function ChangeBody({ item }: { item: ResumePlanItem }) {
   return (
-    <div className="space-y-1">
+    <span className="block space-y-1">
       <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.kind}</span>
       <span className="block">“{item.original}”</span>
       <span className="block font-medium">→ {item.change || 'Remove this.'}</span>
       <span className="block text-muted-foreground">{item.reason}</span>
       {item.pattern && <span className="block text-xs text-primary">{item.pattern}</span>}
-    </div>
+    </span>
   )
 }
