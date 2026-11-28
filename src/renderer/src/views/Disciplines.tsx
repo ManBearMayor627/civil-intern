@@ -23,15 +23,23 @@ export function DisciplinesView() {
       .catch((err) => setError(errorMessage(err)))
   }, [])
 
+  /** Counts toggles so a slow reply can't overwrite a newer choice. */
+  const latest = React.useRef(0)
+
   const toggle = async (d: SubDiscipline) => {
     if (!profile) return
+    const before = profile
     const on = !profile.subDisciplines.includes(d)
     const subDisciplines = on ? [...profile.subDisciplines, d] : profile.subDisciplines.filter((x) => x !== d)
+    const request = ++latest.current
     setError(null)
     setProfile({ ...profile, subDisciplines })
     try {
-      setProfile(await call(window.api.profile.update({ subDisciplines })))
+      const saved = await call(window.api.profile.update({ subDisciplines }))
+      if (request === latest.current) setProfile(saved)
     } catch (err) {
+      if (request !== latest.current) return
+      setProfile(before) // the change wasn't saved, so don't show it as saved
       setError(errorMessage(err))
     }
   }

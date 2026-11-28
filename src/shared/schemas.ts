@@ -90,7 +90,8 @@ export const saveDocumentTextSchema = z
 
 export const opportunityIdSchema = z.string().uuid('Unknown opportunity.')
 export const discoveryKeySchema = z.string().min(1).max(64)
-export const discoveryRunIdSchema = z.string().min(1).max(300)
+// Older multi-choice searches can have long ids (every sub-discipline and city joined).
+export const discoveryRunIdSchema = z.string().min(1).max(4000)
 
 export const discoveryInputSchema = z
   .object({

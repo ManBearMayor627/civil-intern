@@ -210,10 +210,14 @@ const HISTORY_KEY = 'discovery_history'
 const LEGACY_LAST_KEY = 'discovery_last'
 export const MAX_SAVED_SEARCHES = 12
 
-/** The saved-search slot a search belongs to: its sub-discipline and city. */
+/**
+ * The saved-search slot a search belongs to: its sub-discipline, city and radius. A different
+ * radius is a different search area, so it gets its own card rather than replacing this one.
+ * Keep in step with discoveryRunKey in the renderer (views/Discover.tsx).
+ */
 export function discoveryRunId(input: DiscoveryInput): string {
   const discipline = input.subDisciplines.join('+')
-  const city = input.cities.map((c) => c.name.trim().toLowerCase()).join('+')
+  const city = input.cities.map((c) => `${c.name.trim().toLowerCase()}@${c.radiusMiles ?? 'any'}`).join('+')
   return `${discipline}|${city}`
 }
 
@@ -223,7 +227,9 @@ function writeHistory(runs: DiscoveryRun[]): void {
 
 export function getDiscoveryHistory(): DiscoveryRun[] {
   const runs = parseJson<DiscoveryRun[]>(readRaw(HISTORY_KEY) ?? null)
-  if (runs) return runs
+  // Ids are always derived from the search itself, so runs stored under an older id scheme
+  // still match their refreshes.
+  if (runs) return runs.map((r) => ({ ...r, id: discoveryRunId(r.input) }))
   // Before saved searches existed only the last run was kept: carry it over.
   const legacy = parseJson<DiscoveryRun>(readRaw(LEGACY_LAST_KEY) ?? null)
   return legacy ? [{ ...legacy, id: legacy.id ?? discoveryRunId(legacy.input) }] : []

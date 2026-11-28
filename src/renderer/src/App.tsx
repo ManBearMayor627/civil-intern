@@ -41,6 +41,7 @@ const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milesto
 
 export function App() {
   const { aiConfig, settings, updateSettings } = useApp()
+  const osDark = usePrefersDark()
   const [skippedOnboarding, setSkippedOnboarding] = React.useState(false)
   /** The setup guide reopened from Settings, even though a key is already set up. */
   const [showSetupGuide, setShowSetupGuide] = React.useState(false)
@@ -127,10 +128,7 @@ export function App() {
         </nav>
         <div className="px-3 pb-3">
           <ThemeToggle
-            dark={
-              settings.theme === 'dark' ||
-              (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-            }
+            dark={settings.theme === 'dark' || (settings.theme === 'system' && osDark)}
             onToggle={(dark) => void updateSettings({ theme: dark ? 'light' : 'dark' })}
           />
         </div>
@@ -172,6 +170,20 @@ export function App() {
         </div>
       </main>
     </div>
+  )
+}
+
+const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)')
+
+/** Whether Windows is in dark mode, updating live if it changes while the app is open. */
+function usePrefersDark(): boolean {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      const q = darkQuery()
+      q.addEventListener('change', onChange)
+      return () => q.removeEventListener('change', onChange)
+    },
+    () => darkQuery().matches
   )
 }
 

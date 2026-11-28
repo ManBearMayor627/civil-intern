@@ -28,6 +28,8 @@ interface State {
   selectedRunId: string | null
   /** What the running search is for, so its card can show progress. */
   runningInput: DiscoveryInput | null
+  /** The most recent search started from this page, so "Try again" retries exactly that one. */
+  lastInput: DiscoveryInput | null
   loadError: string | null
   tasks: Record<string, TaskState | undefined>
   /** Cover letters by opportunity id; undefined = not loaded yet, null = none saved. */
@@ -36,8 +38,11 @@ interface State {
   letterRev: Record<string, number>
   lastDraft: Record<string, DraftResult | undefined>
   lastReview: Record<string, ReviewResult | undefined>
-  /** Live step of a running discovery search, and when that step began. */
-  discoveryProgress: (DiscoveryProgress & { stepStartedAt: number }) | null
+  /**
+   * Live step of a running discovery search (from Main), when that step began and when the
+   * search began. Set even if this page didn't start the search, e.g. after a reload.
+   */
+  discoveryProgress: (DiscoveryProgress & { stepStartedAt: number; startedAt: number }) | null
 }
 
 let state: State = {
@@ -45,6 +50,7 @@ let state: State = {
   history: null,
   selectedRunId: null,
   runningInput: null,
+  lastInput: null,
   loadError: null,
   tasks: {},
   letters: {},
@@ -128,21 +134,55 @@ export function ensureLoaded(): Promise<void> {
   return loading
 }
 
+/** Same limit as Main's opportunityService.MAX_SAVED_SEARCHES. */
+const MAX_SAVED_SEARCHES = 12
+
 // Main pushes each step of a running search; keep it here so it survives switching views.
 window.api.discovery.onProgress((p) => {
   const prev = state.discoveryProgress
   set({
-    discoveryProgress: p ? { ...p, stepStartedAt: prev?.step === p.step ? prev.stepStartedAt : Date.now() } : null
+    discoveryProgress: p
+      ? {
+          ...p,
+          stepStartedAt: prev?.step === p.step ? prev.stepStartedAt : Date.now(),
+          startedAt: prev?.startedAt ?? Date.now()
+        }
+      : null
   })
+  // A search ended. Reload the saved searches so its card appears even if this page didn't
+  // start it (for example, the window was reloaded mid-search).
+  if (!p && state.tasks[taskKeys.discovery]?.status !== 'running') {
+    call(window.api.discovery.history())
+      .then((history) => {
+        const newest = history[0]?.id ?? null
+        const known = new Set((state.history ?? []).map((r) => `${r.id}@${r.searchedAt}`))
+        const changed = history[0] && !known.has(`${history[0].id}@${history[0].searchedAt}`)
+        set({ history, selectedRunId: changed ? newest : (state.selectedRunId ?? newest) })
+      })
+      .catch(() => {})
+  }
 })
 
+// If a search is already running when this page loads (e.g. after a reload), show it now
+// rather than waiting for its next step.
+call(window.api.discovery.getProgress())
+  .then((p) => {
+    if (p && !state.discoveryProgress) set({ discoveryProgress: { ...p, stepStartedAt: Date.now(), startedAt: Date.now() } })
+  })
+  .catch(() => {})
+
 export async function runDiscovery(input: DiscoveryInput): Promise<boolean> {
-  set({ runningInput: input })
+  set({ runningInput: input, lastInput: input })
   try {
     return await runTask(
       taskKeys.discovery,
       () => call(window.api.discovery.run(input)),
-      (run) => set({ history: [run, ...(state.history ?? []).filter((r) => r.id !== run.id)], selectedRunId: run.id })
+      (run) =>
+        set({
+          // Main keeps MAX_SAVED_SEARCHES (12); trim the same way so no card outlives its data.
+          history: [run, ...(state.history ?? []).filter((r) => r.id !== run.id)].slice(0, MAX_SAVED_SEARCHES),
+          selectedRunId: run.id
+        })
     )
   } finally {
     set({ runningInput: null })

@@ -9,7 +9,10 @@ function Root() {
   const [intro, setIntro] = useState(shouldPlayIntro)
   return (
     <>
-      <App />
+      {/* inert while the intro plays, so nothing behind it can be focused or clicked */}
+      <div className="h-full" inert={intro}>
+        <App />
+      </div>
       {intro && <Splash onDone={() => setIntro(false)} />}
     </>
   )

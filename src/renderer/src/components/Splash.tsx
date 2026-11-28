@@ -209,7 +209,10 @@ function playIntroSounds(still: boolean): () => void {
   return () => {
     master.gain.cancelScheduledValues(ctx.currentTime)
     master.gain.setTargetAtTime(0, ctx.currentTime, 0.03)
-    window.setTimeout(() => void ctx.close(), 200)
+    // finish() and the unmount cleanup can both stop the sound; close the context only once.
+    window.setTimeout(() => {
+      if (ctx.state !== 'closed') void ctx.close().catch(() => {})
+    }, 200)
   }
 }
 
@@ -233,16 +236,24 @@ export function Splash({ onDone }: { onDone: () => void }) {
     }
     const timer = window.setTimeout(finish, reducedMotion() ? STILL_MS : TOTAL_MS)
     // Held modifiers (still down from Ctrl+R) and key repeats aren't a request to skip.
+    // The key or click that skips the intro is used up here, so it doesn't also act on the app.
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
       finish()
     }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('pointerdown', finish)
+    const onPointer = (e: PointerEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      finish()
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('pointerdown', onPointer, true)
     return () => {
       window.clearTimeout(timer)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', finish)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('pointerdown', onPointer, true)
       stopSound()
     }
   }, [onDone])

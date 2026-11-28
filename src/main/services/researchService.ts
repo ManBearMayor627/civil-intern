@@ -201,10 +201,10 @@ ${formatSources(research.sources)}`
     const candidates = results
       .map((r) => ({ r, url: verifier.verify(r.sourceUrl) }))
       .filter((c): c is { r: (typeof c)['r']; url: string } => c.url !== null)
-    const postingCount = results.filter((r) => r.listingType === 'active_posting').length
     sendDiscoveryProgress({
       step: 'checking',
-      detail: `Found ${plural(postingCount, 'posting')} and ${plural(results.length - postingCount, 'firm')} · opening ${plural(candidates.length, 'link')}`
+      // Raw candidates: closed postings and duplicates are dropped after this step.
+      detail: `Opening ${plural(candidates.length, 'link')} to make sure each one works and is still open`
     })
     const checks = await checkLinks(
       candidates.map((c) => ({

@@ -485,6 +485,8 @@ export interface CivilInternApi {
     removeRun(id: string): Promise<Result<DiscoveryRun[]>>
     /** Saves a discovered result as an opportunity. */
     save(key: string): Promise<Result<Opportunity>>
+    /** The running search's current step, or null when none is running. */
+    getProgress(): Promise<Result<DiscoveryProgress | null>>
     /** Listens for live progress of a running search; returns a function that stops listening. */
     onProgress(listener: (progress: DiscoveryProgress | null) => void): () => void
   }

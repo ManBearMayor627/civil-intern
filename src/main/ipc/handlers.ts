@@ -25,6 +25,7 @@ import type { DocumentType, ImportDocumentResult } from '@shared/types'
 import { DocumentParseError, parseDocumentFile } from '../services/documentParser'
 import * as profile from '../services/profileService'
 import * as ai from '../services/aiService'
+import { getDiscoveryProgress } from '../services/progress'
 import { AppFailure } from '../services/errors'
 import * as opportunities from '../services/opportunityService'
 import * as research from '../services/researchService'
@@ -105,6 +106,7 @@ export function registerIpcHandlers(): void {
   handle(IPC.discoveryRun, (_e, input) => research.runDiscovery(discoveryInputSchema.parse(input)))
   handle(IPC.discoveryGetLast, () => opportunities.getLastDiscovery())
   handle(IPC.discoveryHistory, () => opportunities.getDiscoveryHistory())
+  handle(IPC.discoveryGetProgress, () => getDiscoveryProgress())
   handle(IPC.discoveryRemoveRun, (_e, id) => opportunities.removeDiscoveryRun(discoveryRunIdSchema.parse(id)))
   handle(IPC.discoverySave, (_e, key) => research.saveDiscovered(discoveryKeySchema.parse(key)))
 

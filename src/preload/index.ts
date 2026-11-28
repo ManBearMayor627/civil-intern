@@ -33,6 +33,7 @@ const api: CivilInternApi = {
     save: (key) => ipcRenderer.invoke(IPC.discoverySave, key),
     history: () => ipcRenderer.invoke(IPC.discoveryHistory),
     removeRun: (id) => ipcRenderer.invoke(IPC.discoveryRemoveRun, id),
+    getProgress: () => ipcRenderer.invoke(IPC.discoveryGetProgress),
     onProgress: (listener) => {
       const handler = (_e: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
       ipcRenderer.on(IPC.discoveryProgress, handler)

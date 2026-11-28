@@ -153,9 +153,12 @@ function SearchTab({
   onManual: () => void
 }) {
   const { aiConfig } = useApp()
-  const { history, selectedRunId, runningInput, tasks, discoveryProgress } = useDiscoverState()
+  const { history, selectedRunId, runningInput, lastInput, tasks, discoveryProgress } = useDiscoverState()
+  const [listError, setListError] = React.useState<string | null>(null)
   const task = tasks[taskKeys.discovery]
-  const running = task?.status === 'running'
+  // Also running when Main is mid-search but this page didn't start it (e.g. after a reload).
+  const running = task?.status === 'running' || discoveryProgress !== null
+  const startedAt = task?.status === 'running' ? task.startedAt : (discoveryProgress?.startedAt ?? 0)
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
   const [profileError, setProfileError] = React.useState<string | null>(null)
   /** Cities added on this form without saving them to the Profile. */
@@ -242,15 +245,26 @@ function SearchTab({
     start({ cities: [chosenCity], subDisciplines: [discipline] })
   }
 
+  /** Adds a city (throws if saving it to the Profile fails, so the form can say why). */
   const addCity = async (c: TargetCity, saveToProfile: boolean) => {
-    if (!cityOptions.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) {
+    const existing = cityOptions.find((x) => x.name.toLowerCase() === c.name.toLowerCase())
+    if (!existing) {
       if (saveToProfile) {
         setProfile(await call(window.api.profile.update({ targetCities: [...profile.targetCities, c] })))
       } else {
         setExtraCities((xs) => [...xs, c])
       }
     }
-    setCity(cityOptions.find((x) => x.name.toLowerCase() === c.name.toLowerCase())?.name ?? c.name)
+    setCity(existing?.name ?? c.name)
+  }
+
+  const remove = async (run: DiscoveryRun) => {
+    setListError(null)
+    try {
+      await removeRun(run.id)
+    } catch (err) {
+      setListError(`Couldn’t remove that search: ${errorMessage(err)}`)
+    }
   }
 
   return (
@@ -280,16 +294,16 @@ function SearchTab({
                 }))}
               />
             )}
-            <AddCityForm onAdd={(c, save) => void addCity(c, save)} />
+            <AddCityForm onAdd={addCity} />
           </fieldset>
 
           <fieldset className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="text-sm font-semibold">Sub-discipline</legend>
-              <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                Show as <DisciplineStyleSwitch />
-              </span>
+            {/* The legend must be the fieldset's first child to name the group for screen readers. */}
+            <legend className="float-left text-sm font-semibold">Sub-discipline</legend>
+            <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+              Show as <DisciplineStyleSwitch />
             </div>
+            <div className="clear-both" />
             <DisciplinePicker
               selection="single"
               idPrefix="disc"
@@ -319,8 +333,8 @@ function SearchTab({
           Search results
         </h2>
         <div aria-live="polite" className="space-y-4">
-          {running && <SearchProgress progress={discoveryProgress} startedAt={task.startedAt} />}
-          {task?.status === 'error' && (
+          {running && <SearchProgress progress={discoveryProgress} startedAt={startedAt} />}
+          {task?.status === 'error' && !running && (
             <Alert tone="danger">
               <TriangleAlert aria-hidden="true" />
               <div className="space-y-3">
@@ -330,7 +344,7 @@ function SearchTab({
                     Go to Manual Import
                   </Button>
                 ) : (
-                  <Button size="sm" variant="secondary" onClick={() => submit()}>
+                  <Button size="sm" variant="secondary" disabled={!lastInput} onClick={() => lastInput && start(lastInput)}>
                     Try again
                   </Button>
                 )}
@@ -346,8 +360,14 @@ function SearchTab({
             busy={running}
             onSelect={selectRun}
             onRefresh={(run) => start(run.input)}
-            onRemove={(run) => void removeRun(run.id)}
+            onRemove={(run) => void remove(run)}
           />
+        )}
+        {listError && (
+          <Alert tone="danger">
+            <TriangleAlert aria-hidden="true" />
+            <span>{listError}</span>
+          </Alert>
         )}
         {selectedRun ? (
           <Results run={selectedRun} onOpen={onOpen} />
@@ -361,14 +381,16 @@ function SearchTab({
 
 /** Same slot key Main uses (opportunityService.discoveryRunId), to mark the card being refreshed. */
 const discoveryRunKey = (input: DiscoveryInput) =>
-  `${input.subDisciplines.join('+')}|${input.cities.map((c) => c.name.trim().toLowerCase()).join('+')}`
+  `${input.subDisciplines.join('+')}|${input.cities.map((c) => `${c.name.trim().toLowerCase()}@${c.radiusMiles ?? 'any'}`).join('+')}`
 
 /** Type any city and radius right on the search form, optionally saving it to the Profile. */
-function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boolean) => void }) {
+function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boolean) => Promise<void> }) {
   const [open, setOpen] = React.useState(false)
   const [name, setName] = React.useState('')
   const [radius, setRadius] = React.useState('25')
   const [save, setSave] = React.useState(true)
+  const [adding, setAdding] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
   const id = React.useId()
   if (!open) {
     return (
@@ -377,11 +399,20 @@ function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boole
       </Button>
     )
   }
-  const add = () => {
-    if (!name.trim()) return
-    onAdd({ name: name.trim(), radiusMiles: radius ? Math.min(500, Math.max(1, Number(radius))) : null }, save)
-    setName('')
-    setOpen(false)
+  const add = async () => {
+    if (!name.trim() || adding) return
+    setAdding(true)
+    setError(null)
+    try {
+      await onAdd({ name: name.trim(), radiusMiles: radius ? Math.min(500, Math.max(1, Number(radius))) : null }, save)
+      setName('')
+      setOpen(false)
+    } catch (err) {
+      // Keep the form open with what was typed so the student can fix it or untick "save".
+      setError(`Couldn’t add that city: ${errorMessage(err)}`)
+    } finally {
+      setAdding(false)
+    }
   }
   return (
     <div className="space-y-3 rounded-lg border border-border bg-surface-2 p-4">
@@ -397,7 +428,7 @@ function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boole
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                add()
+                void add()
               }
               if (e.key === 'Escape') setOpen(false)
             }}
@@ -414,8 +445,15 @@ function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boole
         </div>
       </div>
       <CheckboxField id={`${id}-save`} label="Also save this city to my Profile" checked={save} onCheckedChange={setSave} />
+      {error && (
+        <Alert tone="danger">
+          <TriangleAlert aria-hidden="true" />
+          <span>{error}</span>
+        </Alert>
+      )}
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={add} disabled={!name.trim()}>
+        <Button type="button" size="sm" onClick={() => void add()} disabled={!name.trim() || adding}>
+          {adding ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
           Add
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
@@ -457,7 +495,9 @@ function RecentSearches({
       <h3 className="text-sm font-semibold">Recent searches</h3>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {runs.map((run) => {
-          const title = `${run.input.subDisciplines.join(', ')} · ${run.input.cities.map((c) => c.name).join(', ')}`
+          const title = `${run.input.subDisciplines.join(', ')} · ${run.input.cities
+            .map((c) => (c.radiusMiles ? `${c.name} ${c.radiusMiles} mi` : c.name))
+            .join(', ')}`
           const days = daysSince(run.searchedAt)
           const stale = days >= STALE_DAYS
           const postings = run.items.filter((i) => i.listingType === 'active_posting').length
@@ -964,7 +1004,7 @@ function SearchProgress({
   progress,
   startedAt
 }: {
-  progress: (DiscoveryProgress & { stepStartedAt: number }) | null
+  progress: (DiscoveryProgress & { stepStartedAt: number; startedAt: number }) | null
   startedAt: number
 }) {
   const current = progress ? DISCOVERY_STEPS.indexOf(progress.step) : 0
