@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
+import { ACCENTS, AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -8,7 +8,7 @@ export const themeSchema = z.enum(['light', 'dark', 'system'])
 export const textScaleSchema = z.union([z.literal(100), z.literal(115), z.literal(125)])
 
 export const appSettingsPatchSchema = z
-  .object({ theme: themeSchema, textScale: textScaleSchema })
+  .object({ theme: themeSchema, textScale: textScaleSchema, accent: z.enum(ACCENTS) })
   .partial()
   .strict()
 

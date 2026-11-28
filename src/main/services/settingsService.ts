@@ -1,8 +1,8 @@
-import type { AppSettings, AIProviderId } from '@shared/types'
-import { AI_PROVIDERS } from '@shared/types'
+import type { Accent, AppSettings, AIProviderId } from '@shared/types'
+import { ACCENTS, AI_PROVIDERS } from '@shared/types'
 import { getDb } from '../db/database'
 
-const DEFAULTS: AppSettings = { theme: 'dark', textScale: 100 }
+const DEFAULTS: AppSettings = { theme: 'dark', textScale: 100, accent: 'pine' }
 
 export function readRaw(key: string): string | undefined {
   const row = getDb().prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as
@@ -24,7 +24,8 @@ export function getSettings(): AppSettings {
   const scale = Number(readRaw('textScale'))
   return {
     theme: theme === 'light' || theme === 'dark' || theme === 'system' ? theme : DEFAULTS.theme,
-    textScale: scale === 115 || scale === 125 || scale === 100 ? scale : DEFAULTS.textScale
+    textScale: scale === 115 || scale === 125 || scale === 100 ? scale : DEFAULTS.textScale,
+    accent: (ACCENTS as readonly string[]).includes(readRaw('accent') ?? '') ? (readRaw('accent') as Accent) : DEFAULTS.accent
   }
 }
 
@@ -32,6 +33,7 @@ export function updateSettings(patch: Partial<AppSettings>): AppSettings {
   const tx = getDb().transaction(() => {
     if (patch.theme !== undefined) writeRaw('theme', patch.theme)
     if (patch.textScale !== undefined) writeRaw('textScale', String(patch.textScale))
+    if (patch.accent !== undefined) writeRaw('accent', patch.accent)
   })
   tx()
   return getSettings()

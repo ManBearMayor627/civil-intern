@@ -4,12 +4,17 @@
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type TextScale = 100 | 115 | 125
 
+/** Main (accent) colour. Every accent has light and dark variants that meet WCAG 2.1 AA. */
+export const ACCENTS = ['pine', 'glacier', 'aurora', 'ember', 'rose'] as const
+export type Accent = (typeof ACCENTS)[number]
+
 export const AI_PROVIDERS = ['anthropic', 'google', 'openai', 'custom'] as const
 export type AIProviderId = (typeof AI_PROVIDERS)[number]
 
 export interface AppSettings {
   theme: ThemePreference
   textScale: TextScale
+  accent: Accent
 }
 
 /** Public, key-free view of one provider's configuration. The raw key never leaves Main. */

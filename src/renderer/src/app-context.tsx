@@ -26,6 +26,7 @@ function useApplyAppearance(settings: AppSettings | null): void {
     if (!settings) return
     const root = document.documentElement
     root.dataset.textScale = String(settings.textScale)
+    root.dataset.accent = settings.accent
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches)

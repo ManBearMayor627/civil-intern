@@ -81,6 +81,90 @@
   color-scheme: dark;
 }
 
+/*
+ * Accent colours (Settings → Appearance). Pine is the default, defined above. Each accent
+ * overrides only the primary family; contrast is verified for every accent in both themes.
+ */
+/* Glacier blue */
+html[data-accent='glacier']:not(.dark) {
+  --primary: #1d5c8c;
+  --primary-hover: #164a72;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgba(29, 92, 140, 0.1);
+  --primary-soft-foreground: #164a72;
+  --ring: #1d5c8c;
+  --background-glow-1: rgba(29, 92, 140, 0.1);
+}
+html.dark[data-accent='glacier'] {
+  --primary: #7cc4f2;
+  --primary-hover: #63b4e8;
+  --primary-foreground: #0b1620;
+  --primary-soft: rgba(124, 196, 242, 0.12);
+  --primary-soft-foreground: #c2e4fa;
+  --ring: #7cc4f2;
+  --background-glow-1: rgba(124, 196, 242, 0.08);
+}
+
+/* Aurora violet */
+html[data-accent='aurora']:not(.dark) {
+  --primary: #5b47b0;
+  --primary-hover: #4a3994;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgba(91, 71, 176, 0.1);
+  --primary-soft-foreground: #4a3994;
+  --ring: #5b47b0;
+  --background-glow-1: rgba(91, 71, 176, 0.09);
+}
+html.dark[data-accent='aurora'] {
+  --primary: #b7a3f5;
+  --primary-hover: #a48fee;
+  --primary-foreground: #17122a;
+  --primary-soft: rgba(183, 163, 245, 0.12);
+  --primary-soft-foreground: #ddd3fb;
+  --ring: #b7a3f5;
+  --background-glow-1: rgba(183, 163, 245, 0.08);
+}
+
+/* Ember copper */
+html[data-accent='ember']:not(.dark) {
+  --primary: #9a4a12;
+  --primary-hover: #7e3c0e;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgba(154, 74, 18, 0.1);
+  --primary-soft-foreground: #7e3c0e;
+  --ring: #9a4a12;
+  --background-glow-1: rgba(154, 74, 18, 0.08);
+}
+html.dark[data-accent='ember'] {
+  --primary: #f2b270;
+  --primary-hover: #e9a05a;
+  --primary-foreground: #22140a;
+  --primary-soft: rgba(242, 178, 112, 0.12);
+  --primary-soft-foreground: #f8d7b5;
+  --ring: #f2b270;
+  --background-glow-1: rgba(242, 178, 112, 0.07);
+}
+
+/* Rose */
+html[data-accent='rose']:not(.dark) {
+  --primary: #a32e57;
+  --primary-hover: #872447;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgba(163, 46, 87, 0.09);
+  --primary-soft-foreground: #872447;
+  --ring: #a32e57;
+  --background-glow-1: rgba(163, 46, 87, 0.08);
+}
+html.dark[data-accent='rose'] {
+  --primary: #f29bb4;
+  --primary-hover: #ea86a3;
+  --primary-foreground: #2a0f18;
+  --primary-soft: rgba(242, 155, 180, 0.12);
+  --primary-soft-foreground: #f9cfdb;
+  --ring: #f29bb4;
+  --background-glow-1: rgba(242, 155, 180, 0.07);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

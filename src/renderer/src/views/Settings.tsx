@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
-import type { AIProviderId, TextScale, ThemePreference } from '@shared/types'
+import type { Accent, AIProviderId, TextScale, ThemePreference } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
 import { PROVIDERS, providerMeta } from '@/lib/providers'
@@ -9,8 +9,20 @@ import { Alert, Card, CardDescription, CardHeader, CardTitle } from '@/component
 import { ProviderForm } from '@/components/ProviderForm'
 import { ExternalLink } from '@/components/ExternalLink'
 
+/** Accent swatches; the colours match the --primary tokens in index.css for each theme. */
+const ACCENT_OPTIONS: { value: Accent; label: string; light: string; dark: string }[] = [
+  { value: 'pine', label: 'Pine', light: '#1b5b46', dark: '#5ee0b5' },
+  { value: 'glacier', label: 'Glacier', light: '#1d5c8c', dark: '#7cc4f2' },
+  { value: 'aurora', label: 'Aurora', light: '#5b47b0', dark: '#b7a3f5' },
+  { value: 'ember', label: 'Ember', light: '#9a4a12', dark: '#f2b270' },
+  { value: 'rose', label: 'Rose', light: '#a32e57', dark: '#f29bb4' }
+]
+
 export function SettingsView() {
   const { settings, updateSettings, aiConfig, setAiConfig } = useApp()
+  const isDark =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [tab, setTab] = React.useState<AIProviderId>(aiConfig.activeProvider ?? 'anthropic')
   const [error, setError] = React.useState<string | null>(null)
   const [info, setInfo] = React.useState<{ version: string; dbPath: string } | null>(null)
@@ -42,7 +54,7 @@ export function SettingsView() {
       <Card aria-labelledby="appearance-heading">
         <CardHeader>
           <CardTitle id="appearance-heading">Appearance</CardTitle>
-          <CardDescription>Theme and text size for the whole app.</CardDescription>
+          <CardDescription>Theme, accent color and text size for the whole app.</CardDescription>
         </CardHeader>
         <div className="space-y-6">
           <fieldset className="space-y-3">
@@ -57,6 +69,29 @@ export function SettingsView() {
                 { value: 'dark', label: 'Dark' },
                 { value: 'system', label: 'System', description: 'Match your OS setting' }
               ]}
+            />
+          </fieldset>
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">Accent color</legend>
+            <RadioCards<Accent>
+              ariaLabel="Accent color"
+              value={settings.accent}
+              onValueChange={(accent) => void change(() => updateSettings({ accent }))}
+              className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+              options={ACCENT_OPTIONS.map((a) => ({
+                value: a.value,
+                label: (
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="size-4 shrink-0 rounded-full border border-border-strong"
+                      style={{ backgroundColor: isDark ? a.dark : a.light }}
+                    />
+                    {a.label}
+                  </span>
+                ),
+                description: a.value === 'pine' ? 'Default' : undefined
+              }))}
             />
           </fieldset>
           <fieldset className="space-y-3">
