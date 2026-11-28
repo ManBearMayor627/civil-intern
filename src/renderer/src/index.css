@@ -13,12 +13,12 @@
   --radius: 1.25rem;                       /* cards, panels, dialogs */
 
   --background: #f3f7f5;                   /* soft frozen-sage */
-  --background-glow-1: rgba(27, 91, 70, 0.07);
-  --background-glow-2: rgba(84, 132, 150, 0.08);
+  --background-glow-1: rgba(27, 91, 70, 0.1);
+  --background-glow-2: rgba(84, 132, 150, 0.12);
   --foreground: #12201d;                   /* 15.6:1 on background */
-  --muted-foreground: #4b5e59;             /* 6.4:1 on background, 6.8:1 on panels, 5.3:1 worst case */
+  --muted-foreground: #4b5e59;             /* 6.4:1 on background, 6.7:1 on panels, 4.8:1 worst case */
 
-  --surface: rgba(255, 255, 255, 0.82);    /* frosted cards, sidebar */
+  --surface: rgba(255, 255, 255, 0.62);    /* frosted cards, sidebar */
   --surface-raised: rgba(255, 255, 255, 0.94); /* dialogs, menus */
   --surface-2: rgba(18, 32, 29, 0.05);     /* subtle fills: secondary buttons, tab rails */
   --surface-hover: rgba(18, 32, 29, 0.09);
@@ -48,12 +48,12 @@
 
 .dark {
   --background: #101618;                   /* deep slate-pine charcoal */
-  --background-glow-1: rgba(94, 224, 181, 0.05);
-  --background-glow-2: rgba(70, 120, 150, 0.08);
+  --background-glow-1: rgba(94, 224, 181, 0.08);
+  --background-glow-2: rgba(70, 120, 150, 0.12);
   --foreground: #f2f7f5;                   /* 16.9:1 on background */
-  --muted-foreground: #9caea9;             /* 7.9:1 on background, 7.3:1 on panels, 5.4:1 worst case */
+  --muted-foreground: #9caea9;             /* 7.9:1 on background, 7.4:1 on panels, 5.5:1 worst case */
 
-  --surface: rgba(22, 34, 38, 0.72);       /* frosted deep-pine panels */
+  --surface: rgba(22, 34, 38, 0.55);       /* frosted deep-pine panels */
   --surface-raised: rgba(29, 44, 48, 0.94);
   --surface-2: rgba(255, 255, 255, 0.06);  /* secondary buttons, tab rails */
   --surface-hover: rgba(255, 255, 255, 0.1);
