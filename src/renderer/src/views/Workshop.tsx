@@ -34,6 +34,7 @@ import {
 } from '@/lib/discover-store'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardDescription, CardTitle, Label, Textarea } from '@/components/ui/primitives'
+import { BODY_WORDS, checkLetter, countWords, letterBody, type BannedPhrase, type GateResult } from '@shared/letterQuality'
 import { ConfirmDialog, SelectField } from '@/components/ui/radix'
 import { Elapsed, ListingBadge, SkeletonCards } from '@/components/research'
 
@@ -103,7 +104,6 @@ export function WorkshopView({ initialOpportunityId, onNavigate }: { initialOppo
 
 type SaveState = { kind: 'idle' } | { kind: 'dirty' } | { kind: 'saving' } | { kind: 'saved'; at: Date } | { kind: 'error'; message: string }
 
-const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0)
 
 function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Nav }) {
   const { aiConfig } = useApp()
@@ -137,6 +137,33 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
   React.useEffect(() => {
     void loadLetter(opp.id)
   }, [opp.id])
+
+  // Live quality checks (REQ-CLG-14–18): need the resume text and the banned-phrase list.
+  const [qualityData, setQualityData] = React.useState<{ resume: string; banned: BannedPhrase[] } | null>(null)
+  React.useEffect(() => {
+    Promise.all([call(window.api.documents.list()), call(window.api.coverLetters.getBannedPhrases())])
+      .then(([docs, banned]) =>
+        setQualityData({ resume: docs.find((d) => d.type === 'master_resume')?.extractedText ?? '', banned })
+      )
+      .catch(() => setQualityData(null))
+  }, [])
+  const gates = React.useMemo(
+    () =>
+      qualityData && content.trim()
+        ? checkLetter({
+            letter: content,
+            resume: qualityData.resume,
+            banned: qualityData.banned,
+            firm: {
+              companyName: opp.companyName,
+              office: opp.city,
+              projects: opp.dossier?.projects.map((p) => p.name) ?? [],
+              specialties: opp.dossier?.specialties ?? []
+            }
+          })
+        : null,
+    [content, qualityData, opp]
+  )
 
   // --- Autosave (REQ-CL-06) ---------------------------------------------------------
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -365,8 +392,12 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
                 <Button variant="ghost" size="sm" onClick={() => undoRedo('redo')} aria-label="Redo (Ctrl+Y)">
                   <Redo2 aria-hidden="true" /> Redo
                 </Button>
-                <span className="ml-auto">{words(content).toLocaleString()} words · aim for 250–400</span>
+                <span className="ml-auto">
+                  {countWords(letterBody(content)).toLocaleString()} words in the body · aim for {BODY_WORDS.idealMin}–
+                  {BODY_WORDS.idealMax}
+                </span>
               </div>
+              {gates && <QualityChecks gates={gates} />}
             </>
           )}
         </Card>
@@ -399,6 +430,51 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
         onConfirm={() => void startDraft()}
       />
     </div>
+  )
+}
+
+/** The Guide's five pass/fail gates, updated live as the student edits (REQ-CLG-14–18). */
+function QualityChecks({ gates }: { gates: GateResult[] }) {
+  const passed = gates.filter((g) => g.ok).length
+  return (
+    <section aria-labelledby="quality-heading" className="mt-4 rounded-lg border border-border bg-surface-2 p-4">
+      <h3 id="quality-heading" className="mb-3 flex items-center justify-between gap-2 text-sm font-semibold">
+        Quality checks
+        <span className={passed === gates.length ? 'text-success' : 'text-warning'}>
+          {passed} of {gates.length} passed
+        </span>
+      </h3>
+      <ul className="space-y-2.5">
+        {gates.map((g) => (
+          <li key={g.id} className="flex gap-2.5 text-sm">
+            {g.ok ? (
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+            ) : (
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+            )}
+            <div className="min-w-0 space-y-1">
+              <p>
+                <span className="font-medium">{g.label}</span>
+                <span className="sr-only">{g.ok ? ': passed.' : ': needs attention.'}</span>
+                <span className="text-muted-foreground"> · {g.detail}</span>
+              </p>
+              {g.id === 'copied' &&
+                g.items.slice(0, 2).map((it) => (
+                  <p key={it.text} className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">
+                    “{it.text}”
+                  </p>
+                ))}
+              {g.id === 'banned' &&
+                g.items.map((it) => (
+                  <p key={it.text} className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">“{it.text}”</span>: {it.note}
+                  </p>
+                ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

@@ -308,3 +308,8 @@ function safeUrl(value: string): URL | null {
     return null
   }
 }
+
+/** REQ-CLG-18a: the student's editable banned-phrase list. */
+export const bannedPhrasesSchema = z
+  .array(z.object({ phrase: z.string().trim().max(120), better: z.string().trim().max(300) }).strict())
+  .max(100, 'You can keep up to 100 banned phrases.')

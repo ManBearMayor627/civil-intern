@@ -57,7 +57,9 @@ const api: CivilInternApi = {
     save: (input) => ipcRenderer.invoke(IPC.coverLettersSave, input),
     generateDraft: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGenerateDraft, opportunityId),
     review: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersReview, opportunityId),
-    export: (opportunityId, format) => ipcRenderer.invoke(IPC.coverLettersExport, opportunityId, format)
+    export: (opportunityId, format) => ipcRenderer.invoke(IPC.coverLettersExport, opportunityId, format),
+    getBannedPhrases: () => ipcRenderer.invoke(IPC.lettersGetBanned),
+    saveBannedPhrases: (list) => ipcRenderer.invoke(IPC.lettersSaveBanned, list)
   },
   links: {
     openExternal: (url) => ipcRenderer.invoke(IPC.linksOpenExternal, url)

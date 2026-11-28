@@ -23,6 +23,8 @@ export const IPC = {
   discoveryGetProgress: 'discovery:getProgress',
   /** Main -> renderer push: which step a running discovery search is on. */
   discoveryProgress: 'discovery:progress',
+  lettersGetBanned: 'letters:getBanned',
+  lettersSaveBanned: 'letters:saveBanned',
   opportunitiesList: 'opportunities:list',
   opportunitiesGet: 'opportunities:get',
   opportunitiesCreateManual: 'opportunities:createManual',

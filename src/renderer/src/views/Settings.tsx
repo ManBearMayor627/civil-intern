@@ -9,6 +9,7 @@ import { Alert, Card, CardDescription, CardHeader, CardTitle } from '@/component
 import { ProviderForm } from '@/components/ProviderForm'
 import { Button } from '@/components/ui/button'
 import { TaskModelsCard } from '@/components/TaskModelsCard'
+import { BannedPhrasesCard } from '@/components/BannedPhrasesCard'
 import { ExternalLink } from '@/components/ExternalLink'
 import { getIntroMode, setIntroMode, type IntroMode } from '@/components/Splash'
 
@@ -144,6 +145,8 @@ export function SettingsView({ onOpenSetupGuide }: { onOpenSetupGuide?: () => vo
       </Card>
 
       <TaskModelsCard />
+
+      <BannedPhrasesCard />
 
       <Card aria-labelledby="about-heading">
         <CardHeader>

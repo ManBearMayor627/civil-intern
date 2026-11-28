@@ -3,6 +3,7 @@
 
 import type { AITask, TaskModels } from './models'
 import type { LetterDetails } from './letters'
+import type { BannedPhrase } from './letterQuality'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type TextScale = 100 | 115 | 125
@@ -523,6 +524,10 @@ export interface CivilInternApi {
     review(opportunityId: string): Promise<Result<ReviewResult>>
     /** Writes a business letter and opens the OS save dialog (REQ-CL-07). */
     export(opportunityId: string, format: ExportFormat): Promise<Result<ExportResult>>
+    /** The student's banned-phrase list (defaults until they change it; REQ-CLG-18a). */
+    getBannedPhrases(): Promise<Result<BannedPhrase[]>>
+    /** Saves the banned-phrase list; null resets it to the defaults. */
+    saveBannedPhrases(list: BannedPhrase[] | null): Promise<Result<BannedPhrase[]>>
   }
   links: {
     openExternal(url: string): Promise<Result<OpenExternalResult>>

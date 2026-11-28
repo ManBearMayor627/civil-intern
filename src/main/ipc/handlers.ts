@@ -8,6 +8,7 @@ import {
   discoveryInputSchema,
   exportFormatSchema,
   saveLetterSchema,
+  bannedPhrasesSchema,
   discoveryKeySchema,
   discoveryRunIdSchema,
   documentTypeSchema,
@@ -126,6 +127,8 @@ export function registerIpcHandlers(): void {
   )
 
   handle(IPC.coverLettersList, () => letters.listLetters())
+  handle(IPC.lettersGetBanned, () => letters.getBannedPhrases())
+  handle(IPC.lettersSaveBanned, (_e, list) => letters.saveBannedPhrases(bannedPhrasesSchema.nullable().parse(list)))
   handle(IPC.coverLettersGet, (_e, id) => letters.getLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersSave, (_e, input) => letters.saveLetter(saveLetterSchema.parse(input)))
   handle(IPC.coverLettersGenerateDraft, (_e, id) => letters.generateDraft(opportunityIdSchema.parse(id)))

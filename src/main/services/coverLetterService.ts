@@ -17,7 +17,9 @@ import type {
   ReviewResult,
   SaveLetterInput
 } from '@shared/types'
-import { draftResponseSchema, reviewResponseSchema } from '@shared/schemas'
+import { bannedPhrasesSchema, draftResponseSchema, reviewResponseSchema } from '@shared/schemas'
+import { DEFAULT_BANNED_PHRASES, type BannedPhrase } from '@shared/letterQuality'
+import { readRaw, writeRaw } from './settingsService'
 import { getDb } from '../db/database'
 import * as ai from './aiService'
 import { unsupportedTerms } from './claimGuard'
@@ -192,6 +194,28 @@ function studentFacts(profile: ReturnType<typeof getProfile>): string {
   return lines.join('\n')
 }
 
+// --- Banned phrases (REQ-CLG-18a) --------------------------------------------------
+
+const BANNED_KEY = 'banned_phrases'
+
+/** The student's banned-phrase list, or the defaults if they never changed it. */
+export function getBannedPhrases(): BannedPhrase[] {
+  const raw = readRaw(BANNED_KEY)
+  if (!raw) return DEFAULT_BANNED_PHRASES
+  try {
+    const parsed = bannedPhrasesSchema.safeParse(JSON.parse(raw) as unknown)
+    return parsed.success ? parsed.data : DEFAULT_BANNED_PHRASES
+  } catch {
+    return DEFAULT_BANNED_PHRASES
+  }
+}
+
+/** Saves the list; null resets to the defaults. */
+export function saveBannedPhrases(list: BannedPhrase[] | null): BannedPhrase[] {
+  writeRaw(BANNED_KEY, list === null ? '' : JSON.stringify(list.filter((b) => b.phrase.trim())))
+  return getBannedPhrases()
+}
+
 // --- Rough first draft (REQ-CL-02, REQ-CL-04) --------------------------------------
 
 export function generateDraft(opportunityId: string): Promise<DraftResult> {
@@ -220,7 +244,9 @@ Structure (body of 250 to 350 words, four paragraphs, in this order):
 
 Writing guidance:
 - Plain, direct, active sentences in the voice of a capable, curious student. No inflated claims of expertise, no flattery, no clichés.
-- Avoid these phrases: "thrilled to apply", "excited to express my interest", "passionate about", "fast-paced environment", "hit the ground running", "synergy", "leverage my skill set", "industry leader", "cutting-edge", "great fit", "ideal candidate".
+- Never use these phrases (the student's banned list): ${getBannedPhrases()
+        .map((b) => `"${b.phrase}"`)
+        .join(', ')}.
 - Few em dashes and no exclamation points.
 - Mention a specific dossier project only if it is listed in the <dossier>.
 - Start with "Dear ${to.team}," unless the job description names a contact person, then "Dear [their name],". Never "To Whom It May Concern" or "Dear Hiring Manager".
