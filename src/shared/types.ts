@@ -211,6 +211,11 @@ export interface OpportunityPatch {
   /** YYYY-MM-DD, or null to clear. */
   deadline?: string | null
   notes?: string
+  /** Sets the stars as the student's own (1–5); null clears them so the fit check sets them again. */
+  stars?: number | null
+  resumeSent?: ResumeSent | null
+  /** Ids of tailoring tips the student has ticked off. */
+  tailoringDone?: string[]
 }
 
 /** A web page returned by the provider's search tool. */
@@ -313,9 +318,83 @@ export interface Opportunity {
   requirements: OpportunityRequirements | null
   /** Last live check of sourceUrl; null if never checked. */
   linkCheck: LinkCheck | null
+  /** 1–5, set from the fit check until the student sets it (REQ-RES-01–03); null if unrated. */
+  stars: number | null
+  starsByStudent: boolean
+  /** Tailoring tips for this posting (REQ-RES-11–13); null until requested. */
+  tailoring: TailoringTips | null
+  /** Which resume file the student sent (REQ-RES-14); null until recorded. */
+  resumeSent: ResumeSent | null
   notes: string
   createdAt: string
   updatedAt: string
+}
+
+// --- Resume improvement and tailoring (docs/phase-2-requirements.md Phase 2) --------
+
+export const RESUME_CHANGE_KINDS = ['Order', 'Emphasis', 'Wording', 'Cut'] as const
+export type ResumeChangeKind = (typeof RESUME_CHANGE_KINDS)[number]
+
+/** One suggested change to the student's resume. Never adds anything the resume lacks. */
+export interface ResumeChange {
+  id: string
+  kind: ResumeChangeKind
+  /** Exact text from the Master Resume. */
+  original: string
+  /** The new text, or for Order and Cut, what to do. */
+  change: string
+  reason: string
+  /** e.g. "3 of these 4 postings mention field engineering". */
+  pattern: string | null
+}
+
+/** suggested: waiting for Add / Dismiss. todo: on the to-do list. done: ticked off. */
+export type ResumeChangeStatus = 'suggested' | 'todo' | 'done' | 'dismissed'
+
+export interface ResumePlanItem extends ResumeChange {
+  status: ResumeChangeStatus
+  addedAt: string
+}
+
+/** The to-do list for one sub-discipline version of the resume, or "All" (REQ-RES-08). */
+export interface ResumePlan {
+  /** A sub-discipline, or "All" for the Master Resume itself. */
+  target: string
+  items: ResumePlanItem[]
+  /** The postings the last run learned from. */
+  postings: { id: string; label: string }[]
+  updatedAt: string
+}
+
+export interface ImproveResumeInput {
+  target: string
+  opportunityIds: string[]
+}
+
+export interface ImproveResumeResult {
+  plan: ResumePlan
+  /** Suggestions dropped because they added something the resume doesn't contain. */
+  droppedCount: number
+}
+
+export interface TailoringItem extends ResumeChange {
+  done: boolean
+}
+
+export interface TailoringTips {
+  items: TailoringItem[]
+  droppedCount: number
+  provider: AIProviderId
+  model: string
+  generatedAt: string
+}
+
+export interface ResumeSent {
+  /** e.g. "Resume_Structural.docx". */
+  label: string
+  /** YYYY-MM-DD. */
+  date: string | null
+  note: string
 }
 
 export interface DiscoveryInput {
@@ -588,6 +667,7 @@ export interface CivilInternApi {
     createManual(input: ManualImportInput): Promise<Result<Opportunity>>
     remove(id: string): Promise<Result<null>>
     generateDossier(id: string): Promise<Result<Opportunity>>
+    tailoringTips(id: string): Promise<Result<Opportunity>>
     runFitCheck(id: string): Promise<Result<Opportunity>>
     /** Extracts the listing's requirements from the posting or its description. */
     findRequirements(id: string): Promise<Result<Opportunity>>
@@ -595,6 +675,14 @@ export interface CivilInternApi {
     checkLink(id: string): Promise<Result<Opportunity>>
     /** Status, deadline and notes (REQ-TRK-02). Saved immediately. */
     update(id: string, patch: OpportunityPatch): Promise<Result<Opportunity>>
+  }
+  resume: {
+    /** Every to-do list, by target (sub-discipline or "All"). */
+    getPlans(): Promise<Result<ResumePlan[]>>
+    /** Suggestions for one target from up to 4 postings (REQ-RES-05–07). */
+    improve(input: ImproveResumeInput): Promise<Result<ImproveResumeResult>>
+    /** Add to the to-do list, tick off, reopen or dismiss one item. */
+    setItemStatus(target: string, itemId: string, status: ResumeChangeStatus): Promise<Result<ResumePlan>>
   }
   coverLetters: {
     list(): Promise<Result<CoverLetterSummary[]>>

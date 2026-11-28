@@ -9,6 +9,7 @@ import { ensureLoaded, updateOpportunity, useDiscoverState } from '@/lib/discove
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, Input, Label } from '@/components/ui/primitives'
 import { SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
+import { StarsDisplay } from '@/components/Stars'
 import { DeadlineBadge, formatDeadline, ListingBadge, MatchBadge, SkeletonCards, StatusSelect } from '@/components/research'
 import { OpportunityDetail } from '@/views/OpportunityDetail'
 
@@ -290,6 +291,7 @@ function Board({
                     <div className="flex flex-wrap gap-1.5">
                       <DeadlineBadge deadline={o.deadline} status={o.status} />
                       {o.fitCheck && <MatchBadge level={o.fitCheck.matchLevel} />}
+                      <StarsDisplay value={o.stars} byStudent={o.starsByStudent} />
                     </div>
                     <button
                       type="button"
@@ -445,8 +447,9 @@ function TrackerTable({
               <td className="px-3 py-2">{o.subDiscipline ?? <span className="text-muted-foreground">—</span>}</td>
               <td className="space-y-1 px-3 py-2">
                 {o.deadline ? formatDeadline(o.deadline) : <span className="text-muted-foreground">—</span>}
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <DeadlineBadge deadline={o.deadline} status={o.status} />
+                  <StarsDisplay value={o.stars} byStudent={o.starsByStudent} />
                 </div>
               </td>
               <td className="px-3 py-2 text-muted-foreground">{formatUpdated(o.updatedAt)}</td>

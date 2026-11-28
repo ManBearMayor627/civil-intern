@@ -11,6 +11,7 @@ import {
   MapPin,
   PenLine,
   RefreshCw,
+  Scissors,
   SearchX,
   Trash2,
   TriangleAlert,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { DocumentRecord, FirmDossier, FitCheck, Opportunity } from '@shared/types'
 import { useApp } from '@/app-context'
+import { StarsInput } from '@/components/Stars'
 import { call } from '@/lib/api'
 import { providerMeta } from '@/lib/providers'
 import {
@@ -27,6 +29,7 @@ import {
   generateDossier,
   removeOpportunity,
   runFitCheck,
+  tailoringTips,
   taskKeys,
   updateOpportunity,
   useDiscoverState,
@@ -192,6 +195,7 @@ export function OpportunityDetail({
         aiReady={aiConfig.isReady}
       />
       <FitCheckSection opp={opp} task={fitTask} resume={resume} aiReady={aiConfig.isReady} onGoToProfile={onGoToProfile} />
+      <TailoringSection opp={opp} task={tasks[taskKeys.tailor(id)]} aiReady={aiConfig.isReady} onGoToProfile={onGoToProfile} />
 
       <ConfirmDialog
         open={confirmRemove}
@@ -280,6 +284,12 @@ function TrackingCard({ opp }: { opp: Opportunity }) {
           {state.kind === 'error' && <span className="text-danger">Not saved: {state.message}</span>}
         </span>
       </div>
+      <div className="mb-5 space-y-2">
+        <p id="track-stars-label" className="text-sm font-medium">
+          How much this posting matters to you
+        </p>
+        <StarsInput id="track-stars" value={opp.stars} byStudent={opp.starsByStudent} onChange={(stars) => void save({ stars })} />
+      </div>
       <div className="grid gap-4 md:grid-cols-[14rem_12rem_1fr]">
         <div className="space-y-2">
           <Label htmlFor="track-status">Status</Label>
@@ -312,6 +322,147 @@ function TrackingCard({ opp }: { opp: Opportunity }) {
           />
         </div>
       </div>
+      <ResumeSentFields opp={opp} onSave={(resumeSent) => void save({ resumeSent })} />
+    </Card>
+  )
+}
+
+/** REQ-RES-14: which resume file went to this employer. */
+function ResumeSentFields({ opp, onSave }: { opp: Opportunity; onSave: (v: Opportunity['resumeSent']) => void }) {
+  const [label, setLabel] = React.useState(opp.resumeSent?.label ?? '')
+  const [date, setDate] = React.useState(opp.resumeSent?.date ?? '')
+  const [note, setNote] = React.useState(opp.resumeSent?.note ?? '')
+  const commit = (next: { label: string; date: string; note: string }) => {
+    const value = next.label.trim() ? { label: next.label.trim(), date: next.date || null, note: next.note } : null
+    const current = opp.resumeSent
+    const same = (value === null && current === null) || (value && current && value.label === current.label && value.date === current.date && value.note === current.note)
+    if (!same) onSave(value)
+  }
+  return (
+    <fieldset className="mt-5 grid gap-4 border-t border-border pt-4 md:grid-cols-[1fr_12rem_1fr]">
+      <legend className="sr-only">Resume sent</legend>
+      <div className="space-y-2">
+        <Label htmlFor="sent-label">Resume sent (file name)</Label>
+        <Input
+          id="sent-label"
+          placeholder="e.g. Resume_Structural.docx"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onBlur={() => commit({ label, date, note })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="sent-date">Date sent</Label>
+        <Input id="sent-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => commit({ label, date, note })} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="sent-note">Note</Label>
+        <Input
+          id="sent-note"
+          placeholder="e.g. Used the Structural version plus the tailoring tips"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={() => commit({ label, date, note })}
+        />
+      </div>
+    </fieldset>
+  )
+}
+
+/** REQ-RES-11–13: 3–5 small resume changes for this posting, as a checklist. */
+function TailoringSection({
+  opp,
+  task,
+  aiReady,
+  onGoToProfile
+}: {
+  opp: Opportunity
+  task: TaskState | undefined
+  aiReady: boolean
+  onGoToProfile: () => void
+}) {
+  const running = task?.status === 'running'
+  const tips = opp.tailoring
+  const start = () => {
+    clearTask(taskKeys.tailor(opp.id))
+    void tailoringTips(opp.id)
+  }
+  const toggle = (id: string, done: boolean) => {
+    if (!tips) return
+    const ids = tips.items.filter((t) => (t.id === id ? done : t.done)).map((t) => t.id)
+    void updateOpportunity(opp.id, { tailoringDone: ids })
+  }
+  return (
+    <Card aria-labelledby="tailor-heading" aria-busy={running}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <CardTitle id="tailor-heading" className="flex items-center gap-2">
+            <Scissors aria-hidden="true" className="size-5 text-primary" /> Tailoring tips
+          </CardTitle>
+          <CardDescription>
+            3–5 small changes to make in your own resume file for this posting: what to move up, emphasize, reword or cut.
+            Nothing is ever added that your resume doesn’t already show.
+          </CardDescription>
+        </div>
+        {!running && (
+          <Button variant={tips ? 'secondary' : 'primary'} size="sm" onClick={start} disabled={!aiReady}>
+            {tips ? <RefreshCw aria-hidden="true" /> : <Scissors aria-hidden="true" />} {tips ? 'Get new tips' : 'Get tailoring tips'}
+          </Button>
+        )}
+      </div>
+      <div aria-live="polite">
+        <TaskError
+          task={task}
+          onRetry={start}
+          extra={
+            task?.status === 'error' && task.code === 'resume_missing' ? (
+              <Button size="sm" onClick={onGoToProfile}>
+                <UserRound aria-hidden="true" /> Go to Profile
+              </Button>
+            ) : undefined
+          }
+        />
+        {running && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Comparing your resume with this posting…{' '}
+            <Elapsed startedAt={task.startedAt} />
+          </p>
+        )}
+      </div>
+      {!running && tips && (
+        <div className="space-y-3">
+          {tips.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No changes needed that your resume can honestly support. Try again after editing your resume.</p>
+          ) : (
+            <ul className="space-y-3">
+              {tips.items.map((t) => (
+                <li key={t.id} className="flex gap-3 rounded-lg border border-border p-3">
+                  <input
+                    id={`tip-${t.id}`}
+                    type="checkbox"
+                    checked={t.done}
+                    onChange={(e) => toggle(t.id, e.target.checked)}
+                    className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
+                  />
+                  <label htmlFor={`tip-${t.id}`} className={`space-y-1 text-sm ${t.done ? 'text-muted-foreground line-through' : ''}`}>
+                    <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.kind}</span>
+                    <span className="block">“{t.original}”</span>
+                    <span className="block font-medium">→ {t.change || 'Remove this.'}</span>
+                    <span className="block text-muted-foreground">{t.reason}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {tips.droppedCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {tips.droppedCount} tip{tips.droppedCount === 1 ? ' was' : 's were'} left out because {tips.droppedCount === 1 ? 'it' : 'they'} would have added
+              something your resume doesn’t show.
+            </p>
+          )}
+          <ModelFootnote at={tips.generatedAt} provider={tips.provider} model={tips.model} />
+        </div>
+      )}
     </Card>
   )
 }

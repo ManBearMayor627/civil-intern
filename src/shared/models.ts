@@ -149,7 +149,9 @@ export const ACTION_PROFILES: Record<string, [AITask, number, number, number][]>
   'Cover letter rescore': [
     ['analysis', 9_000, 2_000, 0],
     ['analysis', 9_000, 1_500, 0]
-  ]
+  ],
+  'Improve my resume': [['analysis', 12_000, 3_000, 0]],
+  'Tailoring tips': [['analysis', 8_000, 1_500, 0]]
 }
 
 /** How often an active student does each action in a month, for the monthly estimate. */
@@ -161,7 +163,9 @@ export const TYPICAL_MONTH: Record<string, number> = {
   'Cover letter draft': 6,
   'Cover letter review': 6,
   // Only after hand edits, so less often than drafts.
-  'Cover letter rescore': 3
+  'Cover letter rescore': 3,
+  'Improve my resume': 3,
+  'Tailoring tips': 8
 }
 
 /** Estimated USD cost of one action, or null when a chosen model isn't in the catalog. */

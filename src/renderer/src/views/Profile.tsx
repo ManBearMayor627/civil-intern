@@ -7,6 +7,7 @@ import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
+import { ImproveResumeCard } from '@/components/ImproveResumeCard'
 import { CheckboxField, SelectField } from '@/components/ui/radix'
 import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, describeItems, letterReadiness, type LetterDetails } from '@shared/letters'
 import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
@@ -121,6 +122,8 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
           onChange={(d) => setDocs((s) => ({ ...s, base_cover_letter: d }))}
         />
       </section>
+
+      <ImproveResumeCard hasResume={!!docs.master_resume?.extractedText.trim()} />
 
       <ContactCard profile={profile} status={sections.contact} onSave={(patch) => persist('contact', patch)} />
       <LetterDetailsCard

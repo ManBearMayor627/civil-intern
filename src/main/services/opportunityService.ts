@@ -13,7 +13,9 @@ import type {
   Opportunity,
   OpportunityPatch,
   OpportunityRequirements,
-  OpportunityStatus
+  OpportunityStatus,
+  ResumeSent,
+  TailoringTips
 } from '@shared/types'
 import { OPPORTUNITY_STATUSES } from '@shared/types'
 import { getDb } from '../db/database'
@@ -35,6 +37,10 @@ interface OpportunityRow {
   fit_check_json: string | null
   requirements_json: string | null
   link_check_json: string | null
+  stars: number | null
+  stars_by_student: number
+  tailoring_json: string | null
+  resume_sent_json: string | null
   notes: string | null
   created_at: string
   updated_at: string
@@ -68,6 +74,10 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     fitCheck: parseJson<FitCheck>(row.fit_check_json),
     requirements: parseJson<OpportunityRequirements>(row.requirements_json),
     linkCheck: parseJson<LinkCheck>(row.link_check_json),
+    stars: row.stars,
+    starsByStudent: row.stars_by_student === 1,
+    tailoring: parseJson<TailoringTips>(row.tailoring_json),
+    resumeSent: parseJson<ResumeSent>(row.resume_sent_json),
     notes: row.notes ?? '',
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -136,6 +146,21 @@ export function updateOpportunity(id: string, patch: OpportunityPatch): Opportun
     if (patch.status !== undefined) db.prepare('UPDATE opportunities SET status = ? WHERE id = ?').run(patch.status, id)
     if (patch.deadline !== undefined) db.prepare('UPDATE opportunities SET deadline = ? WHERE id = ?').run(patch.deadline, id)
     if (patch.notes !== undefined) db.prepare('UPDATE opportunities SET notes = ? WHERE id = ?').run(patch.notes, id)
+    // REQ-RES-03: stars the student sets are theirs; clearing them lets the fit check set them again.
+    if (patch.stars !== undefined) {
+      db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = ? WHERE id = ?').run(patch.stars, patch.stars === null ? 0 : 1, id)
+    }
+    if (patch.resumeSent !== undefined) {
+      db.prepare('UPDATE opportunities SET resume_sent_json = ? WHERE id = ?').run(patch.resumeSent ? JSON.stringify(patch.resumeSent) : null, id)
+    }
+    if (patch.tailoringDone !== undefined) {
+      const tips = getOpportunity(id).tailoring
+      if (tips) {
+        const done = new Set(patch.tailoringDone)
+        const next: TailoringTips = { ...tips, items: tips.items.map((t) => ({ ...t, done: done.has(t.id) })) }
+        db.prepare('UPDATE opportunities SET tailoring_json = ? WHERE id = ?').run(JSON.stringify(next), id)
+      }
+    }
     db.prepare('UPDATE opportunities SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id)
   })()
   return getOpportunity(id)
@@ -168,10 +193,26 @@ export function saveDossier(id: string, dossier: FirmDossier): Opportunity {
   return getOpportunity(id)
 }
 
+/** REQ-RES-02: stars from the fit check's match level, unless the student set them. */
+const STARS_FROM_FIT: Record<FitCheck['matchLevel'], number> = { Strong: 4, Moderate: 3, Stretch: 2 }
+
 export function saveFitCheck(id: string, fitCheck: FitCheck): Opportunity {
   getDb()
-    .prepare('UPDATE opportunities SET fit_check_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-    .run(JSON.stringify(fitCheck), id)
+    .prepare(
+      `UPDATE opportunities
+         SET fit_check_json = ?,
+             stars = CASE WHEN stars_by_student = 1 THEN stars ELSE ? END,
+             updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+    .run(JSON.stringify(fitCheck), STARS_FROM_FIT[fitCheck.matchLevel] ?? null, id)
+  return getOpportunity(id)
+}
+
+export function saveTailoring(id: string, tips: TailoringTips): Opportunity {
+  getDb()
+    .prepare('UPDATE opportunities SET tailoring_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(JSON.stringify(tips), id)
   return getOpportunity(id)
 }
 

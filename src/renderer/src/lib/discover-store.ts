@@ -88,7 +88,8 @@ export const taskKeys = {
   requirements: (id: string) => `req:${id}`,
   link: (id: string) => `link:${id}`,
   review: (id: string) => `review:${id}`,
-  rescore: (id: string) => `rescore:${id}`
+  rescore: (id: string) => `rescore:${id}`,
+  tailor: (id: string) => `tailor:${id}`
 }
 
 function setTask(key: string, task: TaskState | undefined): void {
@@ -322,6 +323,11 @@ export function checkLink(id: string): Promise<boolean> {
 
 export function findRequirements(id: string): Promise<boolean> {
   return runTask(taskKeys.requirements(id), () => call(window.api.opportunities.findRequirements(id)), upsert)
+}
+
+/** REQ-RES-11: 3–5 tailoring tips for this posting, saved on the opportunity. */
+export function tailoringTips(id: string): Promise<boolean> {
+  return runTask(taskKeys.tailor(id), () => call(window.api.opportunities.tailoringTips(id)), upsert)
 }
 
 export function runFitCheck(id: string): Promise<boolean> {

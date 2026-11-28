@@ -111,5 +111,19 @@ export const MIGRATIONS: string[] = [
   // 7: the review loop's scorecard for a letter (REQ-CLG-19–21).
   `
   ALTER TABLE cover_letters ADD COLUMN scorecard_json TEXT;
+  `,
+  // 8: star ratings, tailoring tips and "resume sent" per opportunity (docs/phase-2-requirements.md Phase 2).
+  `
+  ALTER TABLE opportunities ADD COLUMN stars INTEGER;
+  ALTER TABLE opportunities ADD COLUMN stars_by_student INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE opportunities ADD COLUMN tailoring_json TEXT;
+  ALTER TABLE opportunities ADD COLUMN resume_sent_json TEXT;
+  `,
+  // 9: stars for opportunities whose fit check ran before stars existed (REQ-RES-02).
+  `
+  UPDATE opportunities
+  SET stars = CASE json_extract(fit_check_json, '$.matchLevel')
+      WHEN 'Strong' THEN 4 WHEN 'Moderate' THEN 3 WHEN 'Stretch' THEN 2 END
+  WHERE stars IS NULL AND stars_by_student = 0 AND fit_check_json IS NOT NULL;
   `
 ]

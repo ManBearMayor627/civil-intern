@@ -35,7 +35,9 @@ const ACTION_PLURALS: Record<string, string> = {
   'Fit check': 'fit checks',
   'Cover letter draft': 'cover letter drafts',
   'Cover letter review': 'cover letter reviews',
-  'Cover letter rescore': 'cover letter rescores'
+  'Cover letter rescore': 'cover letter rescores',
+  'Improve my resume': 'resume improvement runs',
+  'Tailoring tips': 'tailoring tips'
 }
 /** "4 internship searches, 8 firm dossiers, …": exactly the activity the monthly estimate counts. */
 const TYPICAL_MONTH_TEXT = Object.entries(TYPICAL_MONTH)

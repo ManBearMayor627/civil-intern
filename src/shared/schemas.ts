@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue, isValidIsoDate } from './letters'
-import { AI_PROVIDERS, OPPORTUNITY_STATUSES, RUBRIC_CRITERIA, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
+import { AI_PROVIDERS, OPPORTUNITY_STATUSES, RESUME_CHANGE_KINDS, RUBRIC_CRITERIA, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -246,7 +246,19 @@ export const opportunityPatchSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.')
       .refine(isRealDate, 'That date doesn’t exist.')
       .nullable(),
-    notes: z.string().max(5000, 'Notes can be up to 5,000 characters.')
+    notes: z.string().max(5000, 'Notes can be up to 5,000 characters.'),
+    /** A number sets the stars as the student's own; null clears them. */
+    stars: z.number().int().min(1).max(5).nullable(),
+    resumeSent: z
+      .object({
+        label: z.string().trim().min(1, 'Name the file you sent.').max(200),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, 'That date doesn’t exist.').nullable(),
+        note: z.string().max(1000)
+      })
+      .strict()
+      .nullable(),
+    /** Ids of tailoring tips ticked off. */
+    tailoringDone: z.array(z.string().min(1).max(64)).max(20)
   })
   .partial()
   .strict()
@@ -286,6 +298,33 @@ export const reviewResponseSchema = z.object({
     )
     .max(12)
 })
+
+/** AI: suggested resume changes (REQ-RES-06, REQ-RES-11). */
+export const resumeChangesSchema = z.object({
+  changes: z
+    .array(
+      z.object({
+        kind: z.enum(RESUME_CHANGE_KINDS),
+        original: z.string().transform((v) => v.trim().slice(0, 1500)).pipe(z.string().min(1)),
+        change: z.string().transform((v) => v.trim().slice(0, 1500)),
+        reason: z.string().transform((v) => v.trim().slice(0, 500)).pipe(z.string().min(1)),
+        pattern: z
+          .string()
+          .transform((v) => v.trim().slice(0, 300))
+          .optional()
+      })
+    )
+    .transform((list) => list.slice(0, 12))
+})
+
+export const improveResumeSchema = z
+  .object({
+    target: z.string().trim().min(1).max(80),
+    opportunityIds: z.array(z.string().min(1).max(64)).min(1, 'Pick at least one posting.').max(4, 'Pick up to 4 postings.')
+  })
+  .strict()
+
+export const resumeItemStatusSchema = z.enum(['suggested', 'todo', 'done', 'dismissed'])
 
 /** Trims a model's string to `max` characters instead of failing the whole answer over a wordy field. */
 const clipped = (max: number) => z.string().transform((v) => v.trim().slice(0, max))

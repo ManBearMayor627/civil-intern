@@ -16,6 +16,8 @@ import {
   manualImportSchema,
   opportunityIdSchema,
   opportunityPatchSchema,
+  improveResumeSchema,
+  resumeItemStatusSchema,
   providerIdSchema,
   providerInputSchema,
   saveDocumentTextSchema,
@@ -31,6 +33,7 @@ import { AppFailure } from '../services/errors'
 import * as opportunities from '../services/opportunityService'
 import * as research from '../services/researchService'
 import * as letters from '../services/coverLetterService'
+import * as resumeTools from '../services/resumeService'
 import { EncryptionUnavailableError } from '../services/keyStore'
 import { getSettings, updateSettings } from '../services/settingsService'
 import { openExternalSafely } from '../services/linkService'
@@ -120,6 +123,12 @@ export function registerIpcHandlers(): void {
   })
   handle(IPC.opportunitiesGenerateDossier, (_e, id) => research.generateDossier(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesRunFitCheck, (_e, id) => research.runFitCheck(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesTailoringTips, (_e, id) => resumeTools.tailoringTips(opportunityIdSchema.parse(id)))
+  handle(IPC.resumeGetPlans, () => resumeTools.getPlans())
+  handle(IPC.resumeImprove, (_e, input) => resumeTools.improveResume(improveResumeSchema.parse(input)))
+  handle(IPC.resumeSetItemStatus, (_e, target, itemId, status) =>
+    resumeTools.setItemStatus(z.string().min(1).max(80).parse(target), z.string().min(1).max(64).parse(itemId), resumeItemStatusSchema.parse(status))
+  )
   handle(IPC.opportunitiesFindRequirements, (_e, id) => research.findRequirements(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesCheckLink, (_e, id) => research.recheckLink(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesUpdate, (_e, id, patch) =>
