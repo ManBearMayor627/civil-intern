@@ -205,6 +205,25 @@ function greetingName(body: string): string | null {
   return m ? m[1].trim() : null
 }
 
+/**
+ * Standing is stored as of the internship summer, so a "Senior" is a junior today. Hand the
+ * writer one plain phrase; left alone, it writes "a junior (senior standing by summer 2027)".
+ */
+function standingPhrase(standing: string): string {
+  switch (standing) {
+    case 'Sophomore':
+      return 'rising sophomore'
+    case 'Junior':
+      return 'rising junior'
+    case 'Senior':
+      return 'rising senior'
+    case 'Graduate student':
+      return 'graduate student'
+    default:
+      return 'first-year student'
+  }
+}
+
 /** The student facts block for the draft prompt (§3.1), only what the student filled in. */
 function studentFacts(profile: ReturnType<typeof getProfile>): string {
   const d = profile.letterDetails
@@ -212,7 +231,8 @@ function studentFacts(profile: ReturnType<typeof getProfile>): string {
     `Name: ${profile.fullName}`,
     `School: ${profile.university}`,
     `Major: ${d.major}`,
-    `Academic standing during the internship: ${d.standing}`
+    `Academic standing during the internship: ${d.standing}`,
+    `How to describe the student's year in the letter: "${standingPhrase(d.standing)}" (use these exact words; don't explain or qualify them)`
   ]
   const grad = [d.graduationMonth, profile.graduationYear].filter(Boolean).join(' ')
   if (grad) lines.push(`Expected graduation: ${grad}`)
@@ -277,6 +297,10 @@ Structure (body of 250 to 350 words, four paragraphs, in this order):
 
 Writing guidance:
 - Plain, direct, active sentences in the voice of a capable, curious student. No inflated claims of expertise, no flattery, no clichés.
+- Every sentence must carry a specific fact about the student or the firm, or a specific lesson drawn from one. Cut generic sentences anyone could write, such as "When materials fall behind, crews lose time" or "Teamwork is essential on any project".
+- No parenthetical asides or qualifications, such as "(senior standing by summer 2027)". If a detail matters, give it its own plain clause; otherwise leave it out.
+- Prefer short, concrete words and one idea per sentence. Avoid stacked lists of more than three items, and stock connectors such as "Alongside", "Additionally" or "Furthermore" to start a sentence.
+- Read each sentence as a hiring manager would: if it sounds awkward aloud or adds nothing new, rewrite or remove it.
 ${bannedRule()}- Don't restate the posting's basic requirements (for example "geometry and algebra" or "MS Office") as the student's skills. Show the matching ability through real coursework, projects, field or lab skills from the <resume> instead.
 - Few em dashes and no exclamation points.
 - Mention a specific dossier project only if it is listed in the <dossier>.
@@ -360,7 +384,8 @@ async function critique(letter: string, sources: string) {
 Score the <letter> from 1 to 4 on each of these four criteria:
 ${rubric}
 
-For each criterion give a one-line reason. For every score below 4, also copy the exact sentence from the <letter> that is most responsible ("quote", character for character) and give one concrete fix ("fix") that uses only facts in the sources. Never suggest adding anything the sources don't support. Be honest and specific; don't inflate scores.`,
+For each criterion give a one-line reason. For every score below 4, also copy the exact sentence from the <letter> that is most responsible ("quote", character for character) and give one concrete fix ("fix") that uses only facts in the sources. Never suggest adding anything the sources don't support. Be honest and specific; don't inflate scores. Check every sentence for awkward phrasing and generic filler, not just the opening.
+The student will read your reasons and fixes, so address them as "you" ("Your opening…"). Never refer to the student as he or she.`,
     prompt: `${sources}
 
 <letter>
@@ -393,9 +418,19 @@ function firmContext(opp: Opportunity): FirmContext {
   }
 }
 
-/** REQ-CLG-19b: anything that sends the letter back to the writer. */
+/** The critic quoted a sentence and gave a concrete fix (any score below 4). */
+const fixable = (c: CriterionScore) => c.score < 4 && !!c.quote?.trim() && !!c.fix?.trim()
+
+/**
+ * REQ-CLG-19b: anything that sends the letter back to the writer. Beyond the doc's thresholds
+ * (a criterion below 3, total below 13), a 3/4 with a quoted sentence and fix is revised too,
+ * so clumsy or filler sentences get fixed before release (decided 2026-11-28).
+ */
 const needsRevision = (e: Evaluation) =>
-  e.failedGates.length > 0 || e.unsourced.length > 0 || e.total < SCORE_TARGET.total || e.criteria.some((c) => c.score < SCORE_TARGET.min)
+  e.failedGates.length > 0 ||
+  e.unsourced.length > 0 ||
+  e.total < SCORE_TARGET.total ||
+  e.criteria.some((c) => c.score < SCORE_TARGET.min || fixable(c))
 
 /** REQ-CLG-19c: must pass Gate 1 (nothing invented), Gate 4 (not copied) and have every claim sourced. */
 const releasable = (e: Evaluation) => !e.failedGates.includes('invented') && !e.failedGates.includes('copied') && e.unsourced.length === 0
@@ -408,9 +443,8 @@ function problemList(e: Evaluation): string[] {
     out.push(`${g.label}: ${g.detail}${items ? ` Items: ${items}` : ''}`)
   }
   for (const claim of e.unsourced) out.push(`Unsupported claim: "${claim}". Remove it, or reword it to exactly what the sources support.`)
-  const lowTotal = e.total < SCORE_TARGET.total
   for (const c of e.criteria) {
-    if (c.score < SCORE_TARGET.min || (lowTotal && c.score < 4)) {
+    if (c.score < 4) {
       out.push(
         `${RUBRIC_INFO[c.criterion].label} scored ${c.score}/4: ${c.reason}${c.quote ? ` Sentence: "${c.quote}"` : ''}${c.fix ? ` Fix: ${c.fix}` : ''}`
       )
@@ -584,12 +618,13 @@ export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
 ${HONESTY_RULES}
 - A suggestion must never add a skill, tool, credential or experience that is not in the <resume>.
 - A replacement must not copy resume bullet points word for word; explain why the experience matters instead.
+- Look especially for awkward phrasing, parenthetical asides and generic filler sentences anyone could write. Offer a tighter, plainer rewrite, or an empty replacement to remove a sentence that adds nothing.
 ${bannedRule()}
 Return 3 to 8 suggestions. Each one:
 - category: the scorecard criterion it improves: "specificity" (Company and Role Specificity: connect to this firm's work, projects or office from the job description or dossier), "proof" (Technical and Practical Proof: better showcase a concrete project, lab or job from the resume, with tools and results), "voice" (Voice and Authenticity: plain, confident, genuine) or "structure" (Structure and Conciseness: order, concision, grammar).
 - original: an exact, contiguous excerpt copied character-for-character from the <letter> (one sentence or phrase). Never paraphrase it.
 - replacement: the improved text that replaces exactly that excerpt.
-- rationale: one sentence explaining why.
+- rationale: one sentence explaining why, addressed to the student as "you" (never "he" or "she").
 Don't return overlapping excerpts.`,
       prompt: `${opportunityContext(opp)}
 

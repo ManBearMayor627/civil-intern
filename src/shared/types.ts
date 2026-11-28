@@ -402,12 +402,14 @@ export const RUBRIC_INFO: Record<RubricCriterion, { label: string; short: string
   voice: {
     label: 'Voice and Authenticity',
     short: 'Voice',
-    scale: '4: sounds like a capable, curious student; plain and genuine. 1: clichés, flattery or inflated claims.'
+    scale:
+      '4: sounds like a capable, curious student; plain, natural and genuine, with no awkward phrasing. Score 3 or lower for any clumsy or unnatural sentence, such as a parenthetical aside or a qualification that reads oddly aloud. 1: clichés, flattery or inflated claims.'
   },
   structure: {
     label: 'Structure and Conciseness',
     short: 'Structure',
-    scale: '4: clear paragraphs in a logical order, skimmable in 20 seconds, no filler. 1: rambling or disorganized.'
+    scale:
+      '4: clear paragraphs in a logical order, skimmable in 20 seconds, and every sentence adds a specific fact or insight. Score 3 or lower if any sentence is generic filler anyone could write, or if a list of items slows the reader. 1: rambling or disorganized.'
   }
 }
 /** A total below this, or any criterion below 3, means the letter needs work (REQ-CLG-19b, 21). */
