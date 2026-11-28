@@ -152,6 +152,7 @@ export function generateDraft(opportunityId: string): Promise<DraftResult> {
     const structured = await ai.generateStructured({
       schema: draftResponseSchema,
       label: 'cover letter draft',
+      task: 'writing',
       system: `You write rough first drafts of internship cover letters for civil engineering students. ${UNTRUSTED}
 
 ${HONESTY_RULES}
@@ -207,6 +208,7 @@ export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
     const structured = await ai.generateStructured({
       schema: reviewResponseSchema,
       label: 'review suggestions',
+      task: 'analysis',
       system: `You are an editor helping a civil engineering student tailor an internship cover letter. ${UNTRUSTED}
 
 ${HONESTY_RULES}

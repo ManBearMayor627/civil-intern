@@ -34,6 +34,15 @@ export const providerInputSchema = z
     }
   })
 
+const modelIdSchema = z.string().trim().min(1).max(200)
+
+/** Per-task model choices; any task left out uses the recommended model. */
+export const taskModelsPatchSchema = z
+  .object({ extraction: modelIdSchema, research: modelIdSchema, analysis: modelIdSchema, writing: modelIdSchema })
+  .partial()
+  .strict()
+  .nullable()
+
 export const externalUrlSchema = z.string().max(4096)
 
 // --- Profile & documents (Milestone 2) ---------------------------------------------

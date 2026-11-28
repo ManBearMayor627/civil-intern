@@ -1,13 +1,17 @@
 import { safeStorage } from 'electron'
 import type { AIProviderId, ProviderStatus } from '@shared/types'
 import { AI_PROVIDERS } from '@shared/types'
+import { AI_TASKS, DEFAULT_TASK_MODELS, effectiveTaskModels, isModelFamily, type TaskModels } from '@shared/models'
 import { getDb } from '../db/database'
 
-/** Default model IDs; all are user-editable in Settings. */
+/**
+ * The model Test Connection uses to check a key: the family's cheapest recommended model.
+ * Real work uses the per-task models (see @shared/models); custom endpoints use this for everything.
+ */
 export const DEFAULT_MODELS: Record<AIProviderId, string> = {
-  anthropic: 'claude-opus-5-5',
-  google: 'gemini-pro-latest',
-  openai: 'gpt-5.5',
+  anthropic: DEFAULT_TASK_MODELS.anthropic.extraction,
+  google: DEFAULT_TASK_MODELS.google.extraction,
+  openai: DEFAULT_TASK_MODELS.openai.extraction,
   custom: ''
 }
 
@@ -18,6 +22,19 @@ interface ProviderRow {
   model: string
   base_url: string | null
   verified_at: string | null
+  task_models_json: string | null
+}
+
+function parseOverrides(raw: string | null | undefined): Partial<TaskModels> {
+  if (!raw) return {}
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown>
+    const out: Partial<TaskModels> = {}
+    for (const task of AI_TASKS) if (typeof v[task] === 'string' && (v[task] as string).trim()) out[task] = (v[task] as string).trim()
+    return out
+  } catch {
+    return {}
+  }
 }
 
 export class EncryptionUnavailableError extends Error {
@@ -44,8 +61,31 @@ export function getProviderStatus(provider: AIProviderId): ProviderStatus {
     keyHint: row?.key_hint ?? null,
     model: row?.model ?? DEFAULT_MODELS[provider],
     baseURL: row?.base_url ?? null,
-    verifiedAt: row?.verified_at ?? null
+    verifiedAt: row?.verified_at ?? null,
+    taskModels: isModelFamily(provider) ? effectiveTaskModels(provider, parseOverrides(row?.task_models_json)) : null,
+    taskOverrides: isModelFamily(provider) ? parseOverrides(row?.task_models_json) : {}
   }
+}
+
+/**
+ * Saves the tasks the user changed. Entries equal to the recommended model are dropped, so a
+ * later change to the recommended defaults reaches everyone who never customized that task.
+ */
+export function saveTaskModels(provider: AIProviderId, overrides: Partial<TaskModels> | null): void {
+  if (!isModelFamily(provider)) return
+  const kept: Partial<TaskModels> = {}
+  for (const task of AI_TASKS) {
+    const v = overrides?.[task]?.trim()
+    if (v && v !== DEFAULT_TASK_MODELS[provider][task]) kept[task] = v
+  }
+  const json = Object.keys(kept).length ? JSON.stringify(kept) : null
+  getDb()
+    .prepare(
+      `INSERT INTO ai_providers (provider, model, task_models_json, updated_at)
+       VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(provider) DO UPDATE SET task_models_json = excluded.task_models_json, updated_at = CURRENT_TIMESTAMP`
+    )
+    .run(provider, DEFAULT_MODELS[provider], json)
 }
 
 export function listProviderStatuses(): ProviderStatus[] {

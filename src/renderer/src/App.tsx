@@ -24,12 +24,14 @@ import { TrackerView } from '@/views/Tracker'
 
 type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
 
-const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milestone: string }[] = [
-  { id: 'discover', label: 'Discover', icon: Search, blurb: 'Find Summer 2027 postings and target firms, or import from Handshake.', milestone: 'Discovery & Firm Dossiers' },
-  { id: 'tracker', label: 'Tracker', icon: KanbanSquare, blurb: 'Track every application on a Kanban board or sortable table.', milestone: 'Application Tracker' },
-  { id: 'workshop', label: 'Cover Letters', icon: FileText, blurb: 'Draft, review, and export tailored cover letters.', milestone: 'Cover Letter Workshop' },
+// Ordered like the student's workflow: set up the profile, find internships, track them, write
+// letters. Settings is one-time setup, so it sits apart at the bottom (see `divider`).
+const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milestone: string; divider?: boolean }[] = [
   { id: 'profile', label: 'Profile', icon: UserRound, blurb: 'Upload your Master Resume and set target cities and sub-disciplines.', milestone: 'Profile & Documents' },
-  { id: 'settings', label: 'Settings', icon: SettingsIcon, blurb: '', milestone: '' }
+  { id: 'discover', label: 'Find Internships', icon: Search, blurb: 'Find Summer 2027 postings and target firms, or import from Handshake.', milestone: 'Discovery & Firm Dossiers' },
+  { id: 'tracker', label: 'My Applications', icon: KanbanSquare, blurb: 'Track every application on a Kanban board or sortable table.', milestone: 'Application Tracker' },
+  { id: 'workshop', label: 'Cover Letters', icon: FileText, blurb: 'Draft, review, and export tailored cover letters.', milestone: 'Cover Letter Workshop' },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon, blurb: '', milestone: '', divider: true }
 ]
 
 export function App() {
@@ -39,6 +41,26 @@ export function App() {
   /** Opportunity to open when jumping into the Cover Letter Workshop. */
   const [letterFor, setLetterFor] = React.useState<string | null>(null)
   const mainRef = React.useRef<HTMLElement>(null)
+  /** null until checked. Without a resume the app opens on Profile and tags it "Start here". */
+  const [hasResume, setHasResume] = React.useState<boolean | null>(null)
+  const openedOnce = React.useRef(false)
+
+  const checkResume = React.useCallback(() => {
+    window.api.documents
+      .list()
+      .then((res) => {
+        if (!res.ok) return
+        const found = res.data.some((d) => d.type === 'master_resume')
+        setHasResume(found)
+        if (!openedOnce.current) {
+          openedOnce.current = true
+          if (!found) setView('profile')
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  React.useEffect(() => checkResume(), [checkResume])
 
   if (!aiConfig.isReady && !skippedOnboarding) {
     return <Onboarding onSkip={() => setSkippedOnboarding(true)} />
@@ -47,6 +69,7 @@ export function App() {
   const go = (id: ViewId, opportunityId?: string) => {
     if (opportunityId) setLetterFor(opportunityId)
     setView(id)
+    checkResume()
     // Move focus into the new view so keyboard users don't have to tab back through the nav.
     requestAnimationFrame(() => mainRef.current?.focus())
   }
@@ -70,8 +93,8 @@ export function App() {
         </div>
         <nav aria-label="Main" className="flex-1 px-3">
           <ul className="space-y-1">
-            {NAV.map(({ id, label, icon: Icon }) => (
-              <li key={id}>
+            {NAV.map(({ id, label, icon: Icon, divider }) => (
+              <li key={id} className={divider ? 'mt-3 border-t border-border pt-3' : undefined}>
                 <button
                   type="button"
                   onClick={() => go(id)}
@@ -83,6 +106,11 @@ export function App() {
                 >
                   <Icon aria-hidden="true" className="size-4" />
                   {label}
+                  {id === 'profile' && hasResume === false && (
+                    <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                      Start here
+                    </span>
+                  )}
                 </button>
               </li>
             ))}

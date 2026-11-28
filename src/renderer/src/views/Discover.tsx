@@ -86,7 +86,7 @@ export function DiscoverView({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Discover</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Find Internships</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Find Summer 2027 postings and civil engineering firms near you, or import a posting from Handshake.
         </p>

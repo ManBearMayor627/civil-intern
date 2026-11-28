@@ -153,6 +153,7 @@ Aim for up to 10 postings and up to 10 firms. Skip anything you cannot tie to a 
     const structured = await ai.generateStructured({
       schema: discoveryResponseSchema,
       label: 'discovery results',
+      task: 'extraction',
       system: `You turn research notes into structured internship search results for a civil engineering student. ${UNTRUSTED_NOTE}
 Rules:
 - Include only companies and postings that appear in the research notes. Do not add any from memory.
@@ -301,6 +302,7 @@ For each one, give its number and the exact URL of that specific job's page, cop
     const s = await ai.generateStructured({
       schema: employerLinksResponseSchema,
       label: 'employer links',
+      task: 'extraction',
       system: `You turn research notes into a list of employer job-page URLs. ${UNTRUSTED_NOTE}
 - index is the posting's number.
 - url must be copied character-for-character from the numbered source list, and must be the page of that specific posting on the employer's site or its applicant-tracking system. Otherwise use null.`,
@@ -394,6 +396,7 @@ export async function findRequirements(id: string): Promise<Opportunity> {
       const s = await ai.generateStructured({
         schema: requirementsResponseSchema,
         label: 'requirements',
+        task: 'extraction',
         system: `You extract the requirements from an internship posting. ${UNTRUSTED_NOTE}\n${REQUIREMENTS_RULES}`,
         prompt: `Role: ${opp.roleTitle} at ${opp.companyName}\n\n<job_description>\n${clip(description, 20_000)}\n</job_description>`
       })
@@ -425,6 +428,7 @@ If you can't find this specific posting, say so plainly and list nothing.`
         const s = await ai.generateStructured({
           schema: requirementsResponseSchema,
           label: 'requirements',
+          task: 'extraction',
           system: `You turn research notes about one internship posting into a requirements list. ${UNTRUSTED_NOTE}\nUse only requirements the notes attribute to this posting.\n${REQUIREMENTS_RULES}`,
           prompt: `Role: ${opp.roleTitle} at ${opp.companyName}\nPosting URL: ${opp.sourceUrl}\n\n<research_notes>\n${clip(research.text, 20_000)}\n</research_notes>`
         })
@@ -529,6 +533,7 @@ If you cannot find specific projects, say so plainly instead of guessing.`
     const structured = await ai.generateStructured({
       schema: dossierResponseSchema,
       label: 'firm dossier',
+      task: 'analysis',
       system: `You turn research notes into a firm dossier for a civil engineering student. ${UNTRUSTED_NOTE}
 Rules:
 - Use only facts in the research notes. Do not add anything from memory.
@@ -575,6 +580,7 @@ async function buildDossierWithoutSearch(opp: Opportunity, context: string, post
   const structured = await ai.generateStructured({
     schema: dossierResponseSchema,
     label: 'firm dossier',
+    task: 'analysis',
     system: `You summarize a job description into a firm dossier for a civil engineering student. ${UNTRUSTED_NOTE}
 You have no web access. Use only what the job description states. Do not add facts about the firm from memory.
 - If the description doesn't mention something, leave that list empty, and say "The job description doesn't describe the firm." in the overview if there is nothing to summarize.
@@ -635,6 +641,7 @@ export async function runFitCheck(id: string): Promise<Opportunity> {
     const structured = await ai.generateStructured({
       schema: fitCheckResponseSchema,
       label: 'fit check',
+      task: 'analysis',
       system: `You are a candid career advisor for civil engineering students. You compare a student's resume with an internship opportunity. ${UNTRUSTED_NOTE}
 Rules:
 - Judge only from what the resume actually says. Never assume experience, coursework, GPA, certifications or software that the resume doesn't mention.

@@ -85,7 +85,7 @@ export function TrackerView({
     return (
       <OpportunityDetail
         id={openId}
-        backLabel="Back to Tracker"
+        backLabel="Back to My Applications"
         onBack={() => setOpenId(null)}
         onGoToProfile={() => onNavigate('profile')}
         onWriteLetter={() => onWriteLetter(openId)}
@@ -104,7 +104,7 @@ export function TrackerView({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Application Tracker</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">My Applications</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Every saved opportunity, by stage. Status changes save immediately.
           </p>
@@ -121,9 +121,9 @@ export function TrackerView({
 
       {opportunities && opportunities.length === 0 && (
         <Card className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted-foreground">Nothing to track yet. Save postings or firms in Discover first.</p>
+          <p className="text-sm text-muted-foreground">Nothing to track yet. Save postings or firms in Find Internships first.</p>
           <Button size="sm" onClick={() => onNavigate('discover')}>
-            <Search aria-hidden="true" /> Go to Discover
+            <Search aria-hidden="true" /> Go to Find Internships
           </Button>
         </Card>
       )}
@@ -131,7 +131,7 @@ export function TrackerView({
       {opportunities && opportunities.length > 0 && (
         <Tabs value={mode} onValueChange={(v) => changeMode(v as Mode)}>
           <div className="space-y-4">
-            <TabsList aria-label="Tracker view">
+            <TabsList aria-label="Applications view">
               <TabsTrigger value="board">
                 <KanbanSquare aria-hidden="true" className="size-4" /> Board
               </TabsTrigger>

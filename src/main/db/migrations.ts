@@ -84,5 +84,9 @@ export const MIGRATIONS: string[] = [
   // 3: result of the last live check of source_url.
   `
   ALTER TABLE opportunities ADD COLUMN link_check_json TEXT;
+  `,
+  // 4: per-task model choices for a provider family (JSON of the tasks the user changed).
+  `
+  ALTER TABLE ai_providers ADD COLUMN task_models_json TEXT;
   `
 ]

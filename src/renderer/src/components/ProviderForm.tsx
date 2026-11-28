@@ -160,6 +160,7 @@ export function ProviderForm({
         </p>
       </div>
 
+      {provider === 'custom' ? (
       <div className="space-y-2">
         <Label htmlFor={`${id}-model`}>Model ID</Label>
         <Input
@@ -177,6 +178,13 @@ export function ProviderForm({
           {meta.modelHint}
         </p>
       </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          CivilIntern picks a recommended model for each kind of work. You can change them under{' '}
+          <strong>Models by task</strong> in Settings. Test Connection checks the key with{' '}
+          <code className="font-mono">{model}</code>.
+        </p>
+      )}
 
       <div aria-live="polite" className="space-y-3">
         {test.kind === 'success' && (

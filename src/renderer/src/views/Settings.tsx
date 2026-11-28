@@ -3,14 +3,15 @@ import { CheckCircle2, Circle } from 'lucide-react'
 import type { AIProviderId, TextScale, ThemePreference } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
-import { PROVIDERS, providerMeta } from '@/lib/providers'
+import { PROVIDERS } from '@/lib/providers'
 import { RadioCards, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
 import { Alert, Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/primitives'
 import { ProviderForm } from '@/components/ProviderForm'
+import { TaskModelsCard } from '@/components/TaskModelsCard'
 import { ExternalLink } from '@/components/ExternalLink'
 
 export function SettingsView() {
-  const { settings, updateSettings, aiConfig, setAiConfig } = useApp()
+  const { settings, updateSettings, aiConfig } = useApp()
   const [tab, setTab] = React.useState<AIProviderId>(aiConfig.activeProvider ?? 'anthropic')
   const [error, setError] = React.useState<string | null>(null)
   const [info, setInfo] = React.useState<{ version: string; dbPath: string } | null>(null)
@@ -18,8 +19,6 @@ export function SettingsView() {
   React.useEffect(() => {
     call(window.api.app.info()).then(setInfo).catch(() => setInfo(null))
   }, [])
-
-  const configured = aiConfig.providers.filter((p) => p.hasKey)
 
   const change = async (fn: () => Promise<void>) => {
     setError(null)
@@ -80,30 +79,10 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle id="ai-heading">AI providers</CardTitle>
           <CardDescription>
-            Keys are stored separately per provider, so you can switch without re-entering them.
+            Save a key for each provider you want to use. Keys are stored separately, so you can switch without
+            re-entering them. Choose which one CivilIntern uses under <strong>Your AI provider and models</strong> below.
           </CardDescription>
         </CardHeader>
-
-        <fieldset className="mb-8 space-y-3">
-          <legend className="text-sm font-medium">Active provider</legend>
-          {configured.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Save a key below to choose an active provider.</p>
-          ) : (
-            <RadioCards<AIProviderId>
-              ariaLabel="Active provider"
-              value={aiConfig.activeProvider ?? undefined}
-              onValueChange={(p) =>
-                void change(async () => setAiConfig(await call(window.api.ai.setActiveProvider(p))))
-              }
-              className="sm:grid-cols-2"
-              options={configured.map((p) => ({
-                value: p.provider,
-                label: providerMeta(p.provider).name,
-                description: `${p.model}${p.verifiedAt ? '' : ' · not verified'}`
-              }))}
-            />
-          )}
-        </fieldset>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as AIProviderId)}>
           <TabsList aria-label="Provider to configure">
@@ -132,6 +111,8 @@ export function SettingsView() {
           ))}
         </Tabs>
       </Card>
+
+      <TaskModelsCard />
 
       <Card aria-labelledby="about-heading">
         <CardHeader>

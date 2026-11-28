@@ -40,6 +40,9 @@
 - **REQ-AI-04:** WHEN the user clicks **Test Connection**, the CivilIntern application shall send a lightweight verification request to the selected provider and display a confirmation badge on success.
 - **REQ-AI-05:** IF the API key is invalid, expired, rate-limited, or lacks quota, THEN the CivilIntern application shall display a clear, human-readable error message identifying the issue without crashing or exposing the raw key.
 - **REQ-AI-06:** WHEN the user saves API keys for multiple providers, the CivilIntern application shall retain each provider's encrypted key independently so the user can switch active providers or model IDs without re-entering keys.
+- **REQ-AI-07:** The AI service shall route every AI call by task — Extraction, Web research, Analysis, or Writing — and use the model configured for that task. For Anthropic, Google and OpenAI, each task shall default to a recommended low-cost model (premium only for cover letter writing), and Settings shall let the user change the model for any task, test the chosen models with the saved key, see an estimated cost, and reset to the recommended defaults. Custom endpoints shall use their single model for every task.
+- **REQ-AI-08:** Settings shall offer a single place to choose the provider the app uses. Choosing a provider without a saved key shall preview its models and keep the current provider in use until a key is saved.
+- **REQ-AI-09:** Long-running AI calls (web research and structured output) shall stream their responses so that networks, routers, or security software that close silent connections after about 60 seconds do not break a search. Failed AI calls shall be recorded in a local log (`logs/ai-errors.log` in the app data folder) containing only provider, model, error type, HTTP status, connection error code and timing — never keys, prompts, resumes or response bodies.
 
 ### 3.2 Profile & Document Ingestion
 - **REQ-PROF-01:** WHEN the user uploads a Master Resume or Base Cover Letter in `.pdf` or `.docx` format, the CivilIntern application shall extract its plain text, persist the record to SQLite, and display an editable text preview.
@@ -148,7 +151,9 @@ CREATE TABLE ai_providers (
   model TEXT NOT NULL,
   base_url TEXT,            -- custom OpenAI-compatible endpoints only
   verified_at TEXT,         -- set when Test Connection succeeds for the saved key/model
-  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  task_models_json TEXT     -- REQ-AI-07: only the tasks the user changed, e.g. {"writing":"claude-fable-5-2"};
+                            -- unchanged tasks use the recommended defaults in src/shared/models.ts (migration 4)
 );
 
 CREATE INDEX idx_cover_letters_opportunity ON cover_letters(opportunity_id);

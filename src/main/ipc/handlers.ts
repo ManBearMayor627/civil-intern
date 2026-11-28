@@ -17,6 +17,7 @@ import {
   providerIdSchema,
   providerInputSchema,
   saveDocumentTextSchema,
+  taskModelsPatchSchema,
   userProfilePatchSchema
 } from '@shared/schemas'
 import type { DocumentType, ImportDocumentResult } from '@shared/types'
@@ -81,6 +82,10 @@ export function registerIpcHandlers(): void {
   handle(IPC.aiSaveProvider, (_e, input) => ai.saveProvider(providerInputSchema.parse(input)))
   handle(IPC.aiRemoveKey, (_e, provider) => ai.removeKey(providerIdSchema.parse(provider)))
   handle(IPC.aiSetActiveProvider, (_e, provider) => ai.switchActiveProvider(providerIdSchema.parse(provider)))
+  handle(IPC.aiSetTaskModels, (_e, provider, overrides) =>
+    ai.setTaskModels(providerIdSchema.parse(provider), taskModelsPatchSchema.parse(overrides))
+  )
+  handle(IPC.aiTestTaskModels, (_e, provider) => ai.testTaskModels(providerIdSchema.parse(provider)))
 
   handle(IPC.profileGet, () => profile.getProfile())
   handle(IPC.profileUpdate, (_e, patch) => profile.updateProfile(userProfilePatchSchema.parse(patch)))

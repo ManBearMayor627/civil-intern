@@ -82,10 +82,10 @@ export function WorkshopView({ initialOpportunityId, onNavigate }: { initialOppo
       {opportunities && opportunities.length === 0 && (
         <Card className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">
-            Save an opportunity in Discover first. Each cover letter is linked to one opportunity.
+            Save an opportunity in Find Internships first. Each cover letter is linked to one opportunity.
           </p>
           <Button size="sm" onClick={() => onNavigate('discover')}>
-            <Search aria-hidden="true" /> Go to Discover
+            <Search aria-hidden="true" /> Go to Find Internships
           </Button>
         </Card>
       )}
@@ -242,7 +242,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
         <ListingBadge type={opp.listingType} />
         <p className="text-sm text-muted-foreground">
           {opp.dossier ? 'Uses your Master Resume and this firm’s dossier.' : 'Uses your Master Resume and the saved job details.'}
-          {!opp.dossier && ' Generate a Firm Dossier in Discover for a more tailored draft.'}
+          {!opp.dossier && ' Generate a Firm Dossier in My Applications for a more tailored draft.'}
         </p>
       </div>
 

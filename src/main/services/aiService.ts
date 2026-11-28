@@ -24,8 +24,10 @@ import type {
   AppError,
   ProviderInput,
   SourceLink,
-  TestConnectionResult
+  TestConnectionResult,
+  TaskModelTestResult
 } from '@shared/types'
+import { AI_TASKS, type AITask, type TaskModels } from '@shared/models'
 import { logAIError } from './errorLog'
 import * as keyStore from './keyStore'
 import { resolveRedirectLinks } from './linkCheck'
@@ -72,7 +74,8 @@ export function createModel(cfg: ResolvedConfig): LanguageModel {
   }
 }
 
-async function resolveActive(): Promise<ResolvedConfig> {
+/** The active provider's key plus the model configured for `task` (custom endpoints: their one model). */
+async function resolveActive(task: AITask): Promise<ResolvedConfig> {
   const provider = getActiveProvider()
   if (!provider) throw new AIServiceError('missing_key', 'No AI provider is set up yet. Add one in Settings.')
   const status = keyStore.getProviderStatus(provider)
@@ -80,7 +83,8 @@ async function resolveActive(): Promise<ResolvedConfig> {
   if (!apiKey) {
     throw new AIServiceError('missing_key', `No API key is saved for ${PROVIDER_LABEL[provider]}. Add one in Settings.`)
   }
-  return { provider, apiKey, model: status.model, baseURL: status.baseURL }
+  const model = status.taskModels ? status.taskModels[task] : status.model
+  return { provider, apiKey, model, baseURL: status.baseURL }
 }
 
 /** Whether the provider can run live web search (REQ-DISC-04). Custom endpoints cannot. */
@@ -212,7 +216,7 @@ export async function researchWithWebSearch(opts: {
   /** Sites the search must skip (Anthropic only; other providers rely on the prompt). */
   blockedDomains?: string[]
 }): Promise<ModelInfo & { text: string; sources: SourceLink[] }> {
-  const cfg = await resolveActive()
+  const cfg = await resolveActive('research')
   if (!supportsWebSearch(cfg.provider)) throw webSearchUnavailable()
 
   const run = (variant: 'new' | 'basic') =>
@@ -258,8 +262,10 @@ export async function generateStructured<T>(opts: {
   prompt: string
   /** Used in the error message, e.g. "firm dossier". */
   label: string
+  /** Which configured model to use: extraction (reformatting), analysis or writing. */
+  task: Exclude<AITask, 'research'>
 }): Promise<ModelInfo & { data: T }> {
-  const cfg = await resolveActive()
+  const cfg = await resolveActive(opts.task)
   const model = createModel(cfg)
   const jsonSchema = JSON.stringify(z.toJSONSchema(opts.schema, { io: 'input', unrepresentable: 'any' }))
   const system = `${opts.system}
@@ -448,6 +454,53 @@ export async function saveProvider(input: ProviderInput): Promise<AIConfigSnapsh
   pendingVerified.delete(cfg.provider)
   if (!getActiveProvider()) setActiveProvider(cfg.provider)
   return getConfigSnapshot()
+}
+
+export async function setTaskModels(
+  provider: AIProviderId,
+  overrides: Partial<TaskModels> | null
+): Promise<AIConfigSnapshot> {
+  keyStore.saveTaskModels(provider, overrides)
+  return getConfigSnapshot()
+}
+
+/**
+ * Pings each distinct task model with the saved key, so a typo or a model the key can't use
+ * shows up in Settings instead of halfway through a long search.
+ */
+export async function testTaskModels(provider: AIProviderId): Promise<TaskModelTestResult[]> {
+  const status = keyStore.getProviderStatus(provider)
+  if (!status.taskModels) return []
+  const apiKey = await keyStore.readApiKey(provider)
+  if (!apiKey) {
+    throw new AIServiceError('missing_key', `Save an API key for ${PROVIDER_LABEL[provider]} first.`)
+  }
+  const models = status.taskModels
+  const byModel = new Map<string, Promise<Omit<TaskModelTestResult, 'task' | 'model'>>>()
+  for (const task of AI_TASKS) {
+    const model = models[task]
+    if (byModel.has(model)) continue
+    const started = Date.now()
+    byModel.set(
+      model,
+      generateText({
+        model: createModel({ provider, apiKey, model, baseURL: null }),
+        prompt: 'Reply with the single word: ok',
+        maxOutputTokens: 64,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(30_000)
+      }).then(
+        () => ({ ok: true, latencyMs: Date.now() - started, message: null }),
+        (err: unknown) => {
+          logAIError({ operation: 'test_task_model', provider, model, startedAt: started, error: err })
+          return { ok: false, latencyMs: null, message: toAIServiceError(err, provider).message }
+        }
+      )
+    )
+  }
+  return Promise.all(
+    AI_TASKS.map(async (task) => ({ task, model: models[task], ...(await byModel.get(models[task])!) }))
+  )
 }
 
 export async function removeKey(provider: AIProviderId): Promise<AIConfigSnapshot> {

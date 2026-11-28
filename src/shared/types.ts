@@ -1,6 +1,8 @@
 // Shared IPC contracts between Main, Preload and Renderer.
 // Keep this file free of Node/Electron imports so the renderer can use it.
 
+import type { AITask, TaskModels } from './models'
+
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type TextScale = 100 | 115 | 125
 
@@ -21,6 +23,19 @@ export interface ProviderStatus {
   model: string
   baseURL: string | null
   verifiedAt: string | null
+  /** Model used for each task (recommended defaults plus the user's changes); null for custom endpoints. */
+  taskModels: TaskModels | null
+  /** Only the tasks the user changed from the recommended model. */
+  taskOverrides: Partial<TaskModels>
+}
+
+/** Result of pinging one task's model with the saved key. */
+export interface TaskModelTestResult {
+  task: AITask
+  model: string
+  ok: boolean
+  latencyMs: number | null
+  message: string | null
 }
 
 export interface AIConfigSnapshot {
@@ -428,6 +443,9 @@ export interface CivilInternApi {
     saveProvider(input: ProviderInput): Promise<Result<AIConfigSnapshot>>
     removeKey(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
     setActiveProvider(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
+    /** Saves per-task model choices; null resets every task to the recommended model. */
+    setTaskModels(provider: AIProviderId, overrides: Partial<TaskModels> | null): Promise<Result<AIConfigSnapshot>>
+    testTaskModels(provider: AIProviderId): Promise<Result<TaskModelTestResult[]>>
   }
   profile: {
     get(): Promise<Result<UserProfile>>

@@ -7,6 +7,8 @@ export const IPC = {
   aiSaveProvider: 'ai:saveProvider',
   aiRemoveKey: 'ai:removeKey',
   aiSetActiveProvider: 'ai:setActiveProvider',
+  aiSetTaskModels: 'ai:setTaskModels',
+  aiTestTaskModels: 'ai:testTaskModels',
   profileGet: 'profile:get',
   profileUpdate: 'profile:update',
   documentsList: 'documents:list',

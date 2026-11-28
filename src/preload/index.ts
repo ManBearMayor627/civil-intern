@@ -13,7 +13,9 @@ const api: CivilInternApi = {
     testConnection: (input) => ipcRenderer.invoke(IPC.aiTestConnection, input),
     saveProvider: (input) => ipcRenderer.invoke(IPC.aiSaveProvider, input),
     removeKey: (provider) => ipcRenderer.invoke(IPC.aiRemoveKey, provider),
-    setActiveProvider: (provider) => ipcRenderer.invoke(IPC.aiSetActiveProvider, provider)
+    setActiveProvider: (provider) => ipcRenderer.invoke(IPC.aiSetActiveProvider, provider),
+    setTaskModels: (provider, overrides) => ipcRenderer.invoke(IPC.aiSetTaskModels, provider, overrides),
+    testTaskModels: (provider) => ipcRenderer.invoke(IPC.aiTestTaskModels, provider)
   },
   profile: {
     get: () => ipcRenderer.invoke(IPC.profileGet),
