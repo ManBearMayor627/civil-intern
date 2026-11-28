@@ -7,7 +7,7 @@ import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
-import { DisciplinePicker } from '@/components/DisciplinePicker'
+import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
 
 type Editable = Omit<UserProfile, 'updatedAt'>
 type Section = 'contact' | 'locations' | 'disciplines' | 'skills'
@@ -115,9 +115,13 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
           description="Pick the areas you want internships in. Discovery searches use these. Not sure what each one involves? See the Sub-disciplines page."
           status={sections.disciplines}
         />
-        <fieldset>
+        <fieldset className="space-y-3">
           <legend className="sr-only">Civil sub-disciplines</legend>
+          <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+            Show as <DisciplineStyleSwitch />
+          </div>
           <DisciplinePicker
+            selection="multi"
             idPrefix="sub"
             isSelected={(s) => profile.subDisciplines.includes(s)}
             onToggle={(s, on) =>

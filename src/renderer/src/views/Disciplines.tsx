@@ -5,6 +5,7 @@ import { call, errorMessage } from '@/lib/api'
 import { DISCIPLINE_GUIDE } from '@/lib/disciplines'
 import { Button } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/primitives'
+import { useDisciplineStyle } from '@/components/DisciplinePicker'
 
 /**
  * Plain-language guide to each civil sub-discipline: what it is, what an intern actually does,
@@ -14,6 +15,7 @@ import { Alert, Card } from '@/components/ui/primitives'
 export function DisciplinesView() {
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [style] = useDisciplineStyle()
 
   React.useEffect(() => {
     call(window.api.profile.get())
@@ -66,8 +68,8 @@ export function DisciplinesView() {
         const inProfile = profile?.subDisciplines.includes(d) ?? false
         return (
           <Card key={d} id={`field-${slug(d)}`} aria-labelledby={`field-${slug(d)}-h`} className="scroll-mt-6">
-            <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
-              <img src={g.image} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
+            <div className={style === 'pictures' ? 'grid gap-6 md:grid-cols-[14rem_1fr]' : undefined}>
+              {style === 'pictures' && <img src={g.image} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>

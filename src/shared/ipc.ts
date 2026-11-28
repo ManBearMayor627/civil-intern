@@ -18,6 +18,8 @@ export const IPC = {
   discoveryRun: 'discovery:run',
   discoveryGetLast: 'discovery:getLast',
   discoverySave: 'discovery:save',
+  discoveryHistory: 'discovery:history',
+  discoveryRemoveRun: 'discovery:removeRun',
   /** Main -> renderer push: which step a running discovery search is on. */
   discoveryProgress: 'discovery:progress',
   opportunitiesList: 'opportunities:list',

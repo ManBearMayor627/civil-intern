@@ -284,6 +284,7 @@ ${formatSources(research.sources)}`
     items.sort((a, b) => (a.listingType === b.listingType ? 0 : a.listingType === 'active_posting' ? -1 : 1))
 
     const run: DiscoveryRun = {
+      id: store.discoveryRunId(input),
       input,
       items,
       sources: research.sources,
@@ -294,8 +295,7 @@ ${formatSources(research.sources)}`
       model: modelsUsed(research.model, structured.model),
       searchedAt: new Date().toISOString()
     }
-    store.saveLastDiscovery(run)
-    return run
+    return store.saveDiscoveryRun(run)
   }
 }
 
@@ -362,7 +362,8 @@ For each one, give its number and the exact URL of that specific job's page, cop
 }
 
 export function saveDiscovered(key: string): Opportunity {
-  const run = store.getLastDiscovery()
+  // Result keys are unique across runs, so look through every saved search.
+  const run = store.getDiscoveryHistory().find((r) => r.items.some((i) => i.key === key))
   const item = run?.items.find((i) => i.key === key)
   if (!run || !item) throw new AppFailure('not_found', 'That search result is no longer available. Run the search again.')
   if (item.savedOpportunityId) {
@@ -388,10 +389,10 @@ export function saveDiscovered(key: string): Opportunity {
         ? { items: item.requirements, source: 'search', note: null, extractedAt: run.searchedAt }
         : null
     })
-  store.saveLastDiscovery({
-    ...run,
-    items: run.items.map((i) => (i.key === key ? { ...i, savedOpportunityId: opp.id } : i))
-  })
+  store.updateDiscoveryRun(run.id, (r) => ({
+    ...r,
+    items: r.items.map((i) => (i.key === key ? { ...i, savedOpportunityId: opp.id } : i))
+  }))
   return opp
 }
 

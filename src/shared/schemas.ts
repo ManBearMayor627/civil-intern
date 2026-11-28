@@ -90,14 +90,14 @@ export const saveDocumentTextSchema = z
 
 export const opportunityIdSchema = z.string().uuid('Unknown opportunity.')
 export const discoveryKeySchema = z.string().min(1).max(64)
+export const discoveryRunIdSchema = z.string().min(1).max(300)
 
 export const discoveryInputSchema = z
   .object({
-    cities: z.array(targetCitySchema).min(1, 'Choose at least one city or town.').max(10, 'Search up to 10 locations at a time.'),
-    subDisciplines: z
-      .array(z.enum(SUB_DISCIPLINES))
-      .min(1, 'Choose at least one sub-discipline.')
-      .max(SUB_DISCIPLINES.length)
+    // One city and one sub-discipline per search: a search's web lookups are split across
+    // everything asked for, so a focused search returns deeper results.
+    cities: z.array(targetCitySchema).length(1, 'Choose one city or town to search.'),
+    subDisciplines: z.array(z.enum(SUB_DISCIPLINES)).length(1, 'Choose one sub-discipline to search.')
   })
   .strict()
 

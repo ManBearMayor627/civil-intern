@@ -9,6 +9,7 @@ import {
   exportFormatSchema,
   saveLetterSchema,
   discoveryKeySchema,
+  discoveryRunIdSchema,
   documentTypeSchema,
   externalUrlSchema,
   manualImportSchema,
@@ -103,6 +104,8 @@ export function registerIpcHandlers(): void {
 
   handle(IPC.discoveryRun, (_e, input) => research.runDiscovery(discoveryInputSchema.parse(input)))
   handle(IPC.discoveryGetLast, () => opportunities.getLastDiscovery())
+  handle(IPC.discoveryHistory, () => opportunities.getDiscoveryHistory())
+  handle(IPC.discoveryRemoveRun, (_e, id) => opportunities.removeDiscoveryRun(discoveryRunIdSchema.parse(id)))
   handle(IPC.discoverySave, (_e, key) => research.saveDiscovered(discoveryKeySchema.parse(key)))
 
   handle(IPC.opportunitiesList, () => opportunities.listOpportunities())

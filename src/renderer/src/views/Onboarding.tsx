@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowLeft, ArrowRight, Clock, CreditCard, HardHat, KeyRound, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock, CreditCard, KeyRound, ShieldCheck } from 'lucide-react'
 import type { AIProviderId } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call } from '@/lib/api'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { RadioCards } from '@/components/ui/radix'
 import { Card } from '@/components/ui/primitives'
 import { ProviderForm } from '@/components/ProviderForm'
+import { Logo } from '@/components/Logo'
 
 const STEPS = ['Welcome', 'Choose a provider', 'Connect'] as const
 
@@ -45,10 +46,7 @@ export function Onboarding({
     <main className="min-h-full bg-surface px-6 py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-lg font-semibold">
-            <HardHat aria-hidden="true" className="size-6 text-primary" />
-            CivilIntern
-          </div>
+          <Logo />
           <ol aria-label="Setup progress" className="flex items-center gap-2 text-xs text-muted-foreground">
             {STEPS.map((label, i) => (
               <li

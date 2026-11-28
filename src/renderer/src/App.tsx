@@ -2,7 +2,6 @@ import * as React from 'react'
 import {
   Briefcase,
   FileText,
-  HardHat,
   KanbanSquare,
   Layers,
   Moon,
@@ -19,6 +18,7 @@ import { providerMeta } from '@/lib/providers'
 import { Button } from '@/components/ui/button'
 import { Badge, Card } from '@/components/ui/primitives'
 import { Onboarding } from '@/views/Onboarding'
+import { Logo } from '@/components/Logo'
 import { SettingsView } from '@/views/Settings'
 import { ProfileView } from '@/views/Profile'
 import { DiscoverView } from '@/views/Discover'
@@ -97,9 +97,8 @@ export function App() {
       </a>
 
       <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="flex items-center gap-2 px-5 py-6 font-display text-xl font-semibold tracking-tight">
-          <HardHat aria-hidden="true" className="size-6 text-[#f2b45a]" />
-          CivilIntern
+        <div className="px-5 py-6">
+          <Logo hat="#74c69d" bridge="#ece8e0" civil="#74c69d" intern="#ece8e0" />
         </div>
         <nav aria-label="Main" className="flex-1 px-3">
           <ul className="space-y-1">

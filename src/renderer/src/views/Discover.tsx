@@ -11,14 +11,28 @@ import {
   Info,
   Loader2,
   MapPin,
+  Plus,
+  RefreshCw,
   Search,
   Settings as SettingsIcon,
   TriangleAlert,
-  UserRound
+  X
 } from 'lucide-react'
-import type { DiscoveredItem, DiscoveryProgress, DiscoveryRun, DiscoveryStep, ManualImportInput, Opportunity, SubDiscipline, UserProfile } from '@shared/types'
+import type {
+  DiscoveredItem,
+  DiscoveryInput,
+  DiscoveryProgress,
+  DiscoveryRun,
+  DiscoveryStep,
+  ManualImportInput,
+  Opportunity,
+  SubDiscipline,
+  TargetCity,
+  UserProfile
+} from '@shared/types'
 import { DISCOVERY_STEPS, SUB_DISCIPLINES } from '@shared/types'
-import { DisciplinePicker } from '@/components/DisciplinePicker'
+import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
+import { cn } from '@/lib/utils'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
 import { providerMeta } from '@/lib/providers'
@@ -30,14 +44,16 @@ import {
   findRequirements,
   generateDossier,
   removeOpportunity,
+  removeRun,
   runDiscovery,
+  selectRun,
   saveDiscovered,
   taskKeys,
   useDiscoverState
 } from '@/lib/discover-store'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardDescription, CardHeader, CardTitle, Input, Label, Textarea } from '@/components/ui/primitives'
-import { CheckboxField, ConfirmDialog, SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
+import { CheckboxField, ConfirmDialog, RadioCards, SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
 import { ExternalLink } from '@/components/ExternalLink'
 import {
   Elapsed,
@@ -137,30 +153,25 @@ function SearchTab({
   onManual: () => void
 }) {
   const { aiConfig } = useApp()
-  const { lastRun, tasks, discoveryProgress } = useDiscoverState()
+  const { history, selectedRunId, runningInput, tasks, discoveryProgress } = useDiscoverState()
   const task = tasks[taskKeys.discovery]
   const running = task?.status === 'running'
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
   const [profileError, setProfileError] = React.useState<string | null>(null)
-  const [cities, setCities] = React.useState<Set<string>>(new Set())
-  const [disciplines, setDisciplines] = React.useState<Set<SubDiscipline>>(new Set())
+  /** Cities added on this form without saving them to the Profile. */
+  const [extraCities, setExtraCities] = React.useState<TargetCity[]>([])
+  const [city, setCity] = React.useState<string | null>(null)
+  const [discipline, setDiscipline] = React.useState<SubDiscipline | null>(null)
 
   React.useEffect(() => {
     call(window.api.profile.get())
       .then((p) => {
         setProfile(p)
-        setCities(new Set(p.targetCities.map((c) => c.name)))
-        setDisciplines(new Set(p.subDisciplines))
+        setCity(p.targetCities[0]?.name ?? null)
+        setDiscipline((p.subDisciplines[0] as SubDiscipline | undefined) ?? null)
       })
       .catch((err) => setProfileError(errorMessage(err)))
   }, [])
-
-  const toggle = <T,>(set: Set<T>, value: T, on: boolean) => {
-    const next = new Set(set)
-    if (on) next.add(value)
-    else next.delete(value)
-    return next
-  }
 
   if (!aiConfig.isReady) {
     return (
@@ -215,15 +226,31 @@ function SearchTab({
   }
   if (!profile) return <SkeletonCards count={1} />
 
-  const chosenCities = profile.targetCities.filter((c) => cities.has(c.name))
-  const chosenDisciplines = SUB_DISCIPLINES.filter((d) => disciplines.has(d))
-  const canSearch = chosenCities.length > 0 && chosenDisciplines.length > 0 && !running
+  const cityOptions = [...profile.targetCities, ...extraCities]
+  const chosenCity = cityOptions.find((c) => c.name === city) ?? null
+  const canSearch = chosenCity !== null && discipline !== null && !running
+  const selectedRun = history?.find((r) => r.id === selectedRunId) ?? null
+
+  const start = (input: DiscoveryInput) => {
+    clearTask(taskKeys.discovery)
+    void runDiscovery(input)
+  }
 
   const submit = (e?: React.SyntheticEvent) => {
     e?.preventDefault()
-    if (!canSearch) return
-    clearTask(taskKeys.discovery)
-    void runDiscovery({ cities: chosenCities, subDisciplines: chosenDisciplines })
+    if (!canSearch || !chosenCity || !discipline) return
+    start({ cities: [chosenCity], subDisciplines: [discipline] })
+  }
+
+  const addCity = async (c: TargetCity, saveToProfile: boolean) => {
+    if (!cityOptions.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) {
+      if (saveToProfile) {
+        setProfile(await call(window.api.profile.update({ targetCities: [...profile.targetCities, c] })))
+      } else {
+        setExtraCities((xs) => [...xs, c])
+      }
+    }
+    setCity(cityOptions.find((x) => x.name.toLowerCase() === c.name.toLowerCase())?.name ?? c.name)
   }
 
   return (
@@ -232,41 +259,43 @@ function SearchTab({
         <CardHeader>
           <CardTitle id="search-heading">What should we search for?</CardTitle>
           <CardDescription>
-            Uses {providerMeta(aiConfig.activeProvider ?? 'anthropic').name} with live web search. Choices come from your
-            Profile.
+            One city and one sub-discipline per search gives the deepest results. Each search is kept under Recent
+            searches, so run one for each combination you’re interested in. Uses{' '}
+            {providerMeta(aiConfig.activeProvider ?? 'anthropic').name} with live web search.
           </CardDescription>
         </CardHeader>
         <form onSubmit={submit} className="space-y-6">
           <fieldset className="space-y-3">
-            <legend className="text-sm font-semibold">Locations</legend>
-            {profile.targetCities.length ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {profile.targetCities.map((c) => (
-                  <CheckboxField
-                    key={c.name}
-                    id={`loc-${c.name}`}
-                    label={c.radiusMiles ? `${c.name} · within ${c.radiusMiles} mi` : c.name}
-                    checked={cities.has(c.name)}
-                    onCheckedChange={(on) => setCities((s) => toggle(s, c.name, on))}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                You haven’t added any target locations yet.
-                <Button type="button" size="sm" variant="secondary" onClick={() => onNavigate('profile')}>
-                  <UserRound aria-hidden="true" /> Add them in Profile
-                </Button>
-              </p>
+            <legend className="text-sm font-semibold">Location</legend>
+            {cityOptions.length > 0 && (
+              <RadioCards<string>
+                ariaLabel="Location"
+                value={city ?? undefined}
+                onValueChange={setCity}
+                className="sm:grid-cols-2 lg:grid-cols-3"
+                options={cityOptions.map((c) => ({
+                  value: c.name,
+                  label: c.name,
+                  description: c.radiusMiles ? `Within ${c.radiusMiles} miles` : 'City only'
+                }))}
+              />
             )}
+            <AddCityForm onAdd={(c, save) => void addCity(c, save)} />
           </fieldset>
 
           <fieldset className="space-y-3">
-            <legend className="text-sm font-semibold">Sub-disciplines</legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-sm font-semibold">Sub-discipline</legend>
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                Show as <DisciplineStyleSwitch />
+              </span>
+            </div>
             <DisciplinePicker
+              selection="single"
               idPrefix="disc"
-              isSelected={(d) => disciplines.has(d)}
-              onToggle={(d, on) => setDisciplines((s) => toggle(s, d, on))}
+              ariaLabel="Sub-discipline to search"
+              value={discipline}
+              onChange={setDiscipline}
             />
           </fieldset>
 
@@ -275,8 +304,11 @@ function SearchTab({
               {running ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Search aria-hidden="true" />}
               {running ? 'Searching…' : 'Search for internships'}
             </Button>
-            {!running && (chosenCities.length === 0 || chosenDisciplines.length === 0) && (
-              <p className="text-sm text-muted-foreground">Choose at least one location and one sub-discipline.</p>
+            {!running && (!chosenCity || !discipline) && (
+              <p className="text-sm text-muted-foreground">Choose a location and a sub-discipline to search.</p>
+            )}
+            {running && (
+              <p className="text-sm text-muted-foreground">One search runs at a time. Browse your other results below.</p>
             )}
           </div>
         </form>
@@ -298,7 +330,7 @@ function SearchTab({
                     Go to Manual Import
                   </Button>
                 ) : (
-                  <Button size="sm" variant="secondary" disabled={!canSearch} onClick={() => submit()}>
+                  <Button size="sm" variant="secondary" onClick={() => submit()}>
                     Try again
                   </Button>
                 )}
@@ -306,8 +338,201 @@ function SearchTab({
             </Alert>
           )}
         </div>
-        {running ? <SkeletonCards count={3} /> : lastRun && <Results run={lastRun} onOpen={onOpen} />}
+        {history && history.length > 0 && (
+          <RecentSearches
+            runs={history}
+            selectedId={selectedRunId}
+            runningId={running && runningInput ? discoveryRunKey(runningInput) : null}
+            busy={running}
+            onSelect={selectRun}
+            onRefresh={(run) => start(run.input)}
+            onRemove={(run) => void removeRun(run.id)}
+          />
+        )}
+        {selectedRun ? (
+          <Results run={selectedRun} onOpen={onOpen} />
+        ) : (
+          running && <SkeletonCards count={3} />
+        )}
       </section>
+    </div>
+  )
+}
+
+/** Same slot key Main uses (opportunityService.discoveryRunId), to mark the card being refreshed. */
+const discoveryRunKey = (input: DiscoveryInput) =>
+  `${input.subDisciplines.join('+')}|${input.cities.map((c) => c.name.trim().toLowerCase()).join('+')}`
+
+/** Type any city and radius right on the search form, optionally saving it to the Profile. */
+function AddCityForm({ onAdd }: { onAdd: (city: TargetCity, saveToProfile: boolean) => void }) {
+  const [open, setOpen] = React.useState(false)
+  const [name, setName] = React.useState('')
+  const [radius, setRadius] = React.useState('25')
+  const [save, setSave] = React.useState(true)
+  const id = React.useId()
+  if (!open) {
+    return (
+      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" /> Add a city
+      </Button>
+    )
+  }
+  const add = () => {
+    if (!name.trim()) return
+    onAdd({ name: name.trim(), radiusMiles: radius ? Math.min(500, Math.max(1, Number(radius))) : null }, save)
+    setName('')
+    setOpen(false)
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-surface-2 p-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-name`}>City or town</Label>
+          <Input
+            id={`${id}-name`}
+            placeholder="For example New York, NY"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                add()
+              }
+              if (e.key === 'Escape') setOpen(false)
+            }}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-radius`}>Within (miles)</Label>
+          <Input
+            id={`${id}-radius`}
+            inputMode="numeric"
+            value={radius}
+            onChange={(e) => setRadius(e.target.value.replace(/[^\d]/g, ''))}
+          />
+        </div>
+      </div>
+      <CheckboxField id={`${id}-save`} label="Also save this city to my Profile" checked={save} onCheckedChange={setSave} />
+      <div className="flex gap-2">
+        <Button type="button" size="sm" onClick={add} disabled={!name.trim()}>
+          Add
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const STALE_DAYS = 14
+const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+const ago = (days: number) => (days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 14 ? `${days} days ago` : `${Math.round(days / 7)} weeks ago`)
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+/**
+ * One card per saved search (sub-discipline and city). Click a card to see its results; refresh
+ * re-runs it, marking what's new. Cards older than two weeks suggest a refresh.
+ */
+function RecentSearches({
+  runs,
+  selectedId,
+  runningId,
+  busy,
+  onSelect,
+  onRefresh,
+  onRemove
+}: {
+  runs: DiscoveryRun[]
+  selectedId: string | null
+  runningId: string | null
+  busy: boolean
+  onSelect: (id: string) => void
+  onRefresh: (run: DiscoveryRun) => void
+  onRemove: (run: DiscoveryRun) => void
+}) {
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold">Recent searches</h3>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {runs.map((run) => {
+          const title = `${run.input.subDisciplines.join(', ')} · ${run.input.cities.map((c) => c.name).join(', ')}`
+          const days = daysSince(run.searchedAt)
+          const stale = days >= STALE_DAYS
+          const postings = run.items.filter((i) => i.listingType === 'active_posting').length
+          const fresh = run.items.filter((i) => i.isNew).length
+          const selected = run.id === selectedId
+          const refreshing = run.id === runningId
+          // Searches from before one-city, one-sub-discipline searches can't be re-run as they are.
+          const refreshable = run.input.cities.length === 1 && run.input.subDisciplines.length === 1
+          return (
+            <li
+              key={run.id}
+              className={cn(
+                'flex items-stretch rounded-lg border-2 bg-surface transition',
+                selected ? 'border-primary shadow-md' : 'border-border hover:border-input'
+              )}
+            >
+              <button
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelect(run.id)}
+                className="min-w-0 flex-1 space-y-1 rounded-l-md p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <span className="block truncate font-display font-semibold">{title}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {shortDate(run.searchedAt)} · {ago(days)}
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span>
+                    {postings} posting{postings === 1 ? '' : 's'} · {run.items.length - postings} firm
+                    {run.items.length - postings === 1 ? '' : 's'}
+                  </span>
+                  {fresh > 0 && <Badge tone="success">{fresh} new</Badge>}
+                  {refreshing ? (
+                    <Badge tone="info">
+                      <Loader2 aria-hidden="true" className="animate-spin" /> Refreshing…
+                    </Badge>
+                  ) : (
+                    stale && (
+                      <Badge tone="warning">
+                        <CalendarClock aria-hidden="true" /> Refresh suggested
+                      </Badge>
+                    )
+                  )}
+                </span>
+              </button>
+              <div className="flex flex-col justify-between border-l border-border p-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="px-2"
+                  disabled={busy || !refreshable}
+                  onClick={() => onRefresh(run)}
+                  aria-label={`Refresh ${title}`}
+                  title={refreshable ? 'Run this search again' : 'Older multi-choice search: start a new one above'}
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="px-2"
+                  disabled={refreshing}
+                  onClick={() => onRemove(run)}
+                  aria-label={`Remove ${title} from recent searches`}
+                  title="Remove from recent searches (saved postings are kept)"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -415,7 +640,10 @@ function ResultCard({ item, onOpen }: { item: DiscoveredItem; onOpen: (id: strin
     <li>
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ListingBadge type={item.listingType} />
+          <span className="flex items-center gap-2">
+            <ListingBadge type={item.listingType} />
+            {item.isNew && <Badge tone="success">New since last search</Badge>}
+          </span>
           {item.deadline && (
             <Badge tone="warning">
               <CalendarClock aria-hidden="true" /> Apply by {formatDeadline(item.deadline)}

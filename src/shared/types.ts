@@ -337,6 +337,8 @@ export interface DiscoveredItem {
   linkCheck?: LinkCheck | null
   /** Set when this result is already saved as an opportunity. */
   savedOpportunityId: string | null
+  /** True when a refreshed search found this result and the previous run of it didn't. */
+  isNew?: boolean
 }
 
 /** The stages of a discovery search, in order, for the live progress list. */
@@ -351,6 +353,8 @@ export interface DiscoveryProgress {
 }
 
 export interface DiscoveryRun {
+  /** One saved search per sub-discipline and city: re-running it replaces the previous results. */
+  id: string
   input: DiscoveryInput
   items: DiscoveredItem[]
   sources: SourceLink[]
@@ -475,6 +479,10 @@ export interface CivilInternApi {
     run(input: DiscoveryInput): Promise<Result<DiscoveryRun>>
     /** The most recent run, so results survive switching tabs or restarting. */
     getLast(): Promise<Result<DiscoveryRun | null>>
+    /** Saved searches, most recently run first (one per sub-discipline and city, up to 12). */
+    history(): Promise<Result<DiscoveryRun[]>>
+    /** Removes a saved search; saved opportunities are not affected. Returns the new list. */
+    removeRun(id: string): Promise<Result<DiscoveryRun[]>>
     /** Saves a discovered result as an opportunity. */
     save(key: string): Promise<Result<Opportunity>>
     /** Listens for live progress of a running search; returns a function that stops listening. */

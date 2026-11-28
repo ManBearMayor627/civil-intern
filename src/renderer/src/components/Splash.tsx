@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { HardHat } from 'lucide-react'
+import { Logo } from '@/components/Logo'
 
 /**
  * Short launch intro (~3 s): a blueprint arch bridge draws itself, then the title appears.
@@ -283,8 +283,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
           </text>
         </svg>
         <div className="splash-title flex items-center gap-3" style={timing(1.9, 0.55)}>
-          <HardHat aria-hidden="true" className="size-10 text-[#f2b45a]" />
-          <span className="font-display text-5xl font-bold tracking-tight">CivilIntern</span>
+          <Logo size="lg" hat="#74c69d" bridge="#ece8e0" civil="#74c69d" intern="#ece8e0" />
         </div>
         <p className="splash-fade font-display text-sm uppercase tracking-[0.3em] text-[#aab1a9]" style={timing(2.1)}>
           Find it. Track it. Land it.

@@ -22,7 +22,12 @@ export type TaskState =
 
 interface State {
   opportunities: Opportunity[] | null
-  lastRun: DiscoveryRun | null
+  /** Saved searches, most recently run first (one per sub-discipline and city). */
+  history: DiscoveryRun[] | null
+  /** The saved search whose results are on screen. */
+  selectedRunId: string | null
+  /** What the running search is for, so its card can show progress. */
+  runningInput: DiscoveryInput | null
   loadError: string | null
   tasks: Record<string, TaskState | undefined>
   /** Cover letters by opportunity id; undefined = not loaded yet, null = none saved. */
@@ -37,7 +42,9 @@ interface State {
 
 let state: State = {
   opportunities: null,
-  lastRun: null,
+  history: null,
+  selectedRunId: null,
+  runningInput: null,
   loadError: null,
   tasks: {},
   letters: {},
@@ -110,8 +117,10 @@ let loading: Promise<void> | null = null
 /** Loads saved opportunities and the last discovery run once per session. */
 export function ensureLoaded(): Promise<void> {
   if (state.opportunities) return Promise.resolve()
-  loading ??= Promise.all([call(window.api.opportunities.list()), call(window.api.discovery.getLast())])
-    .then(([opportunities, lastRun]) => set({ opportunities, lastRun, loadError: null }))
+  loading ??= Promise.all([call(window.api.opportunities.list()), call(window.api.discovery.history())])
+    .then(([opportunities, history]) =>
+      set({ opportunities, history, selectedRunId: state.selectedRunId ?? history[0]?.id ?? null, loadError: null })
+    )
     .catch((err) => set({ loadError: errorMessage(err) }))
     .finally(() => {
       loading = null
@@ -127,21 +136,39 @@ window.api.discovery.onProgress((p) => {
   })
 })
 
-export function runDiscovery(input: DiscoveryInput): Promise<boolean> {
-  return runTask(taskKeys.discovery, () => call(window.api.discovery.run(input)), (lastRun) => set({ lastRun }))
+export async function runDiscovery(input: DiscoveryInput): Promise<boolean> {
+  set({ runningInput: input })
+  try {
+    return await runTask(
+      taskKeys.discovery,
+      () => call(window.api.discovery.run(input)),
+      (run) => set({ history: [run, ...(state.history ?? []).filter((r) => r.id !== run.id)], selectedRunId: run.id })
+    )
+  } finally {
+    set({ runningInput: null })
+  }
+}
+
+/** Shows a saved search's results. */
+export function selectRun(id: string): void {
+  set({ selectedRunId: id })
+}
+
+/** Removes a saved search from the list. Saved opportunities stay in My Applications. */
+export async function removeRun(id: string): Promise<void> {
+  const history = await call(window.api.discovery.removeRun(id))
+  set({ history, selectedRunId: state.selectedRunId === id ? (history[0]?.id ?? null) : state.selectedRunId })
+}
+
+/** Applies a change to every result in every saved search. */
+function mapItems(fn: (i: DiscoveryRun['items'][number]) => DiscoveryRun['items'][number]): DiscoveryRun[] | null {
+  return state.history && state.history.map((r) => ({ ...r, items: r.items.map(fn) }))
 }
 
 export async function saveDiscovered(key: string): Promise<Opportunity> {
   const opp = await call(window.api.discovery.save(key))
   upsert(opp)
-  if (state.lastRun) {
-    set({
-      lastRun: {
-        ...state.lastRun,
-        items: state.lastRun.items.map((i) => (i.key === key ? { ...i, savedOpportunityId: opp.id } : i))
-      }
-    })
-  }
+  set({ history: mapItems((i) => (i.key === key ? { ...i, savedOpportunityId: opp.id } : i)) })
   return opp
 }
 
@@ -155,10 +182,7 @@ export async function removeOpportunity(id: string): Promise<void> {
   await call(window.api.opportunities.remove(id))
   set({
     opportunities: (state.opportunities ?? []).filter((o) => o.id !== id),
-    lastRun: state.lastRun && {
-      ...state.lastRun,
-      items: state.lastRun.items.map((i) => (i.savedOpportunityId === id ? { ...i, savedOpportunityId: null } : i))
-    }
+    history: mapItems((i) => (i.savedOpportunityId === id ? { ...i, savedOpportunityId: null } : i))
   })
 }
 
