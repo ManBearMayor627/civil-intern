@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { CheckCircle2, KeyRound, Loader2, Trash2, TriangleAlert } from 'lucide-react'
 import type { AIProviderId, ProviderInput } from '@shared/types'
+import { DEFAULT_TASK_MODELS, isModelFamily } from '@shared/models'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
 import { providerMeta } from '@/lib/providers'
@@ -34,7 +35,11 @@ export function ProviderForm({
   const id = React.useId()
 
   const [apiKey, setApiKey] = React.useState('')
-  const [model, setModel] = React.useState(status?.model ?? '')
+  // Built-in providers check the key with the current recommended low-cost model, never an older
+  // saved one that may have been retired; real work uses the per-task models.
+  const [model, setModel] = React.useState(
+    isModelFamily(provider) ? DEFAULT_TASK_MODELS[provider].extraction : (status?.model ?? '')
+  )
   const [baseURL, setBaseURL] = React.useState(status?.baseURL ?? '')
   const [test, setTest] = React.useState<TestState>({ kind: 'idle' })
   const [saving, setSaving] = React.useState(false)
@@ -181,7 +186,7 @@ export function ProviderForm({
       ) : (
         <p className="text-sm text-muted-foreground">
           CivilIntern picks a recommended model for each kind of work. You can change them under{' '}
-          <strong>Models by task</strong> in Settings. Test Connection checks the key with{' '}
+          <strong>Your AI provider and models</strong> in Settings. Test Connection checks the key with{' '}
           <code className="font-mono">{model}</code>.
         </p>
       )}

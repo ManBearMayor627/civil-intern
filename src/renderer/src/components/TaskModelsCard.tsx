@@ -7,6 +7,7 @@ import {
   MODEL_CATALOG,
   PRICES_AS_OF,
   TASK_INFO,
+  TYPICAL_MONTH,
   effectiveTaskModels,
   estimateActionCost,
   estimateMonthlyCost,
@@ -26,6 +27,19 @@ import { RadioCards, SelectField } from '@/components/ui/radix'
 const CUSTOM = '__custom__'
 const money = (n: number) => `$${n.toFixed(2)}`
 const price = (input: number, output: number) => `${money(input)} / ${money(output)}`
+/** Plural labels for the monthly estimate's activity list (keys match TYPICAL_MONTH). */
+const ACTION_PLURALS: Record<string, string> = {
+  'Discover search': 'internship searches',
+  'Firm dossier': 'firm dossiers',
+  'Find requirements': 'requirement lookups',
+  'Fit check': 'fit checks',
+  'Cover letter draft': 'cover letter drafts',
+  'Cover letter review': 'cover letter reviews'
+}
+/** "4 internship searches, 8 firm dossiers, …": exactly the activity the monthly estimate counts. */
+const TYPICAL_MONTH_TEXT = Object.entries(TYPICAL_MONTH)
+  .map(([action, n]) => `${n} ${ACTION_PLURALS[action] ?? action}`)
+  .join(', ')
 
 /**
  * Settings card and the single place the student chooses their AI provider. Picking a provider
@@ -41,6 +55,13 @@ export function TaskModelsCard() {
   const [error, setError] = React.useState<string | null>(null)
   const [testing, setTesting] = React.useState(false)
   const [results, setResults] = React.useState<TaskModelTestResult[] | null>(null)
+
+  // Follow the active provider when it changes (for example after saving the first key above).
+  const [seenActive, setSeenActive] = React.useState(active)
+  if (active !== seenActive) {
+    setSeenActive(active)
+    if (active) setSelected(active)
+  }
 
   const selectedStatus = aiConfig.providers.find((p) => p.provider === selected)
   const selectedName = providerMeta(selected).name
@@ -59,7 +80,7 @@ export function TaskModelsCard() {
     setResults(null)
     setError(null)
     const s = aiConfig.providers.find((p) => p.provider === provider)
-    if (s?.hasKey && provider !== active) void activate(provider)
+    if (s?.hasKey && s.verifiedAt && provider !== active) void activate(provider)
   }
 
   return (
@@ -110,7 +131,17 @@ export function TaskModelsCard() {
               </span>
             </Alert>
           )}
-          {selectedStatus?.hasKey && active !== selected && (
+          {selectedStatus?.hasKey && !selectedStatus.verifiedAt && active !== selected && (
+            <Alert tone="warning">
+              <TriangleAlert aria-hidden="true" />
+              <span>
+                <strong>Your {selectedName} key isn’t verified yet.</strong> Run Test Connection for {selectedName} under
+                AI providers above, then come back here to use it.
+                {active ? ` Until then, CivilIntern keeps using ${providerMeta(active).name}.` : ''}
+              </span>
+            </Alert>
+          )}
+          {selectedStatus?.hasKey && selectedStatus.verifiedAt && active !== selected && (
             <Alert tone="info">
               <span className="flex flex-wrap items-center gap-3">
                 <span>
@@ -183,7 +214,7 @@ function FamilyModels({
     }
   }
 
-  const setTask = (task: AITask, model: string) => void save({ ...overrides, [task]: model })
+  const setTask = (task: AITask, model: string) => void save({ [task]: model })
 
   const test = async () => {
     setTesting(true)
@@ -222,8 +253,7 @@ function FamilyModels({
             {discover !== null && monthly !== null ? (
               <>
                 Estimated cost: about <strong className="text-foreground">{money(discover)}</strong> per internship search
-                and <strong className="text-foreground">{money(monthly)}</strong> for a busy month (4 searches, 8 dossiers,
-                10 fit checks, 6 cover letters).{' '}
+                and <strong className="text-foreground">{money(monthly)}</strong> for a busy month ({TYPICAL_MONTH_TEXT}).{' '}
               </>
             ) : (
               <>No estimate for custom model IDs. </>
@@ -304,6 +334,14 @@ function TaskRow({
   const inCatalog = Boolean(findCatalogModel(family, model))
   const [customMode, setCustomMode] = React.useState(!inCatalog)
   const [customId, setCustomId] = React.useState(inCatalog ? '' : model)
+
+  // Follow the saved model when it changes from outside this row (Reset to recommended).
+  const [seenModel, setSeenModel] = React.useState(model)
+  if (model !== seenModel) {
+    setSeenModel(model)
+    setCustomMode(!inCatalog)
+    setCustomId(inCatalog ? '' : model)
+  }
 
   const options = [
     ...MODEL_CATALOG[family].map((m) => ({

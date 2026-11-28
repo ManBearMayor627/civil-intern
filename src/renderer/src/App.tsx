@@ -139,7 +139,7 @@ export function App() {
           {view === 'settings' ? (
             <SettingsView />
           ) : view === 'profile' ? (
-            <ProfileView />
+            <ProfileView onResumeChange={checkResume} />
           ) : view === 'discover' ? (
             <DiscoverView onNavigate={go} onWriteLetter={(id) => go('workshop', id)} />
           ) : view === 'tracker' ? (

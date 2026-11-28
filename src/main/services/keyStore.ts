@@ -25,12 +25,16 @@ interface ProviderRow {
   task_models_json: string | null
 }
 
-function parseOverrides(raw: string | null | undefined): Partial<TaskModels> {
-  if (!raw) return {}
+/** The tasks the user changed; entries equal to the recommended model don't count as changes. */
+function parseOverrides(provider: AIProviderId, raw: string | null | undefined): Partial<TaskModels> {
+  if (!raw || !isModelFamily(provider)) return {}
   try {
     const v = JSON.parse(raw) as Record<string, unknown>
     const out: Partial<TaskModels> = {}
-    for (const task of AI_TASKS) if (typeof v[task] === 'string' && (v[task] as string).trim()) out[task] = (v[task] as string).trim()
+    for (const task of AI_TASKS) {
+      const m = typeof v[task] === 'string' ? (v[task] as string).trim() : ''
+      if (m && m !== DEFAULT_TASK_MODELS[provider][task]) out[task] = m
+    }
     return out
   } catch {
     return {}
@@ -62,8 +66,8 @@ export function getProviderStatus(provider: AIProviderId): ProviderStatus {
     model: row?.model ?? DEFAULT_MODELS[provider],
     baseURL: row?.base_url ?? null,
     verifiedAt: row?.verified_at ?? null,
-    taskModels: isModelFamily(provider) ? effectiveTaskModels(provider, parseOverrides(row?.task_models_json)) : null,
-    taskOverrides: isModelFamily(provider) ? parseOverrides(row?.task_models_json) : {}
+    taskModels: isModelFamily(provider) ? effectiveTaskModels(provider, parseOverrides(provider, row?.task_models_json)) : null,
+    taskOverrides: parseOverrides(provider, row?.task_models_json)
   }
 }
 

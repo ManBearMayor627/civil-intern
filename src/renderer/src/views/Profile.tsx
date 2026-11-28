@@ -20,7 +20,7 @@ type SaveState =
 const IDLE: SaveState = { kind: 'idle' }
 
 
-export function ProfileView() {
+export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: boolean) => void } = {}) {
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
   const [docs, setDocs] = React.useState<Record<DocumentType, DocumentRecord | null>>({
     master_resume: null,
@@ -89,7 +89,10 @@ export function ProfileView() {
         <DocumentCard
           type="master_resume"
           document={docs.master_resume}
-          onChange={(d) => setDocs((s) => ({ ...s, master_resume: d }))}
+          onChange={(d) => {
+            setDocs((s) => ({ ...s, master_resume: d }))
+            onResumeChange?.(d !== null)
+          }}
         />
         <DocumentCard
           type="base_cover_letter"

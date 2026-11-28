@@ -456,11 +456,16 @@ export async function saveProvider(input: ProviderInput): Promise<AIConfigSnapsh
   return getConfigSnapshot()
 }
 
+/**
+ * Applies a change to some tasks' models, keeping the others as they are; null resets every
+ * task. Merging here (not in the renderer) means two quick changes can't overwrite each other.
+ */
 export async function setTaskModels(
   provider: AIProviderId,
-  overrides: Partial<TaskModels> | null
+  patch: Partial<TaskModels> | null
 ): Promise<AIConfigSnapshot> {
-  keyStore.saveTaskModels(provider, overrides)
+  const current = keyStore.getProviderStatus(provider).taskOverrides
+  keyStore.saveTaskModels(provider, patch === null ? null : { ...current, ...patch })
   return getConfigSnapshot()
 }
 

@@ -88,5 +88,20 @@ export const MIGRATIONS: string[] = [
   // 4: per-task model choices for a provider family (JSON of the tasks the user changed).
   `
   ALTER TABLE ai_providers ADD COLUMN task_models_json TEXT;
+  `,
+  // 5: keep a model the user picked before per-task models existed (it ran every task), then
+  // point the key check at the current recommended model. Old defaults: claude-opus-5-5,
+  // gemini-pro-latest, gpt-5.5; anyone still on those gets the new recommended models.
+  `
+  UPDATE ai_providers
+  SET task_models_json = json_object('extraction', model, 'research', model, 'analysis', model, 'writing', model)
+  WHERE task_models_json IS NULL
+    AND trim(model) <> ''
+    AND ((provider = 'anthropic' AND model NOT IN ('claude-opus-5-5', 'claude-haiku-5-5'))
+      OR (provider = 'google' AND model NOT IN ('gemini-pro-latest', 'gemini-4-hydrogen'))
+      OR (provider = 'openai' AND model NOT IN ('gpt-5.5', 'gpt-6-luna')));
+  UPDATE ai_providers SET model = 'claude-haiku-5-5' WHERE provider = 'anthropic';
+  UPDATE ai_providers SET model = 'gemini-4-hydrogen' WHERE provider = 'google';
+  UPDATE ai_providers SET model = 'gpt-6-luna' WHERE provider = 'openai';
   `
 ]

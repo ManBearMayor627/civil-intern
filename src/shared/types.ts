@@ -443,7 +443,7 @@ export interface CivilInternApi {
     saveProvider(input: ProviderInput): Promise<Result<AIConfigSnapshot>>
     removeKey(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
     setActiveProvider(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
-    /** Saves per-task model choices; null resets every task to the recommended model. */
+    /** Changes the given tasks' models (others keep theirs); null resets every task to the recommended model. */
     setTaskModels(provider: AIProviderId, overrides: Partial<TaskModels> | null): Promise<Result<AIConfigSnapshot>>
     testTaskModels(provider: AIProviderId): Promise<Result<TaskModelTestResult[]>>
   }
