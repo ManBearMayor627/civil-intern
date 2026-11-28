@@ -200,7 +200,7 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
   return (
     <div aria-hidden="true" className="space-y-4">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="space-y-3 rounded-xl border border-border bg-surface p-6">
+        <div key={i} className="space-y-3 rounded-card border border-border bg-surface p-6 backdrop-blur-md">
           <div className="h-5 w-28 animate-pulse rounded-full bg-surface-2" />
           <div className="h-5 w-2/3 animate-pulse rounded bg-surface-2" />
           <div className="h-4 w-full animate-pulse rounded bg-surface-2" />
@@ -215,8 +215,8 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
 export function SourceList({ sources, label = 'Sources from the web search' }: { sources: SourceLink[]; label?: string }) {
   if (sources.length === 0) return null
   return (
-    <details className="group rounded-lg border border-border">
-      <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+    <details className="group rounded-2xl border border-border bg-surface-2">
+      <summary className="flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <Link2 aria-hidden="true" className="size-4 text-muted-foreground" />
         {label} ({sources.length})
       </summary>

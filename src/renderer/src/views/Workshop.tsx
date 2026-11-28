@@ -342,7 +342,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
               {placeholderCount > 0 && (
                 <p>
                   <strong>Fill in the blanks:</strong> wherever your resume didn’t have a detail, the draft leaves an{' '}
-                  <code className="rounded bg-background/60 px-1">[Add: …]</code> placeholder instead of guessing. Use{' '}
+                  <code className="rounded-md bg-surface-2 px-1">[Add: …]</code> placeholder instead of guessing. Use{' '}
                   <strong>Next placeholder</strong> below the editor to jump to each one.
                 </p>
               )}
@@ -630,7 +630,7 @@ function SuggestionsPanel({
           )}
           <ul className="space-y-3">
             {shown.map(({ s, stale }) => (
-              <li key={s.id} className="space-y-3 rounded-lg border border-border p-4">
+              <li key={s.id} className="space-y-3 rounded-2xl border border-border bg-surface-2 p-4">
                 <Badge tone={CATEGORY_TONE[s.category]}>{s.category}</Badge>
                 <div className="space-y-2 text-sm">
                   <p>

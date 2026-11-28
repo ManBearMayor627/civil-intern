@@ -504,7 +504,7 @@ function DossierBody({ dossier }: { dossier: FirmDossier }) {
         {dossier.projects.length > 0 ? (
           <ul className="grid gap-3 md:grid-cols-2">
             {dossier.projects.map((p) => (
-              <li key={p.sourceUrl + p.name} className="space-y-2 rounded-lg border border-border p-4">
+              <li key={p.sourceUrl + p.name} className="space-y-2 rounded-2xl border border-border bg-surface-2 p-4">
                 <p className="font-medium">{p.name}</p>
                 {p.location && (
                   <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -708,7 +708,7 @@ function FitBody({ fit, stale }: { fit: FitCheck; stale: boolean }) {
         </h3>
         <ol className="space-y-2">
           {fit.suggestions.map((s) => (
-            <li key={s} className="flex gap-2 rounded-lg bg-surface-2 p-3 text-sm leading-relaxed">
+            <li key={s} className="flex gap-2 rounded-xl bg-surface-2 p-3 text-sm leading-relaxed">
               <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
               {s}
             </li>

@@ -58,12 +58,12 @@ export function App() {
     <div className="flex h-full">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
       >
         Skip to content
       </a>
 
-      <aside className="relative flex h-full w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface">
+      <aside className="relative flex h-full w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface backdrop-blur-md">
         <div className="flex items-center gap-2 px-5 py-5 text-base font-semibold">
           <HardHat aria-hidden="true" className="size-5 text-primary" />
           CivilIntern
@@ -77,8 +77,8 @@ export function App() {
                   onClick={() => go(id)}
                   aria-current={view === id ? 'page' : undefined}
                   className={cn(
-                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                    view === id && 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground'
+                    'flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors duration-200 hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    view === id && 'border-border-strong bg-active text-foreground hover:bg-active'
                   )}
                 >
                   <Icon aria-hidden="true" className="size-4" />

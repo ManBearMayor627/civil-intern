@@ -3,52 +3,81 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Colour tokens. Text/background pairs are chosen for WCAG 2.1 AA (>= 4.5:1 body text,
- * >= 3:1 for UI boundaries and focus rings) in both themes.
+ * "Nordic Pine & Glassmorphic" design system (see CLAUDE.md, UI & Accessibility Standards).
+ * Frosted translucent panels over a calm slate-pine background, smooth curves, and flat matte
+ * accents: no glows or coloured shadows. Every text/background pair meets WCAG 2.1 AA
+ * (>= 4.5:1 text, >= 3:1 control boundaries and focus rings); ratios beside tokens are measured
+ * with translucent layers composited over the page background, glows included as worst case.
  */
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;      /* 17.8:1 on background */
-  --surface: #f8fafc;
-  --surface-2: #f1f5f9;
-  --muted-foreground: #475569; /* 7.2:1 on surface */
-  --border: #cbd5e1;
-  --input: #64748b;           /* 4.8:1 — input outline is a UI boundary */
-  --primary: #1d4ed8;
-  --primary-foreground: #ffffff; /* 6.7:1 */
-  --primary-soft: #dbeafe;
-  --primary-soft-foreground: #1e3a8a;
-  --success: #15803d;         /* 5.0:1 on white */
-  --success-soft: #dcfce7;
-  --warning: #92400e;         /* 7.1:1 on white */
-  --warning-soft: #fef3c7;
-  --danger: #b91c1c;          /* 6.5:1 */
+  --radius: 1.25rem;                       /* cards, panels, dialogs */
+
+  --background: #f3f7f5;                   /* soft frozen-sage */
+  --background-glow-1: rgba(27, 91, 70, 0.07);
+  --background-glow-2: rgba(84, 132, 150, 0.08);
+  --foreground: #12201d;                   /* 15.6:1 on background */
+  --muted-foreground: #4b5e59;             /* 6.4:1 on background, 6.8:1 on panels, 5.3:1 worst case */
+
+  --surface: rgba(255, 255, 255, 0.82);    /* frosted cards, sidebar */
+  --surface-raised: rgba(255, 255, 255, 0.94); /* dialogs, menus */
+  --surface-2: rgba(18, 32, 29, 0.05);     /* subtle fills: secondary buttons, tab rails */
+  --surface-hover: rgba(18, 32, 29, 0.09);
+  --field: rgba(255, 255, 255, 0.9);       /* input backgrounds */
+  --active: rgba(27, 91, 70, 0.09);        /* active sidebar pill */
+
+  --border: rgba(154, 174, 169, 0.35);     /* fine decorative panel borders */
+  --border-strong: rgba(75, 94, 89, 0.35); /* active pill / emphasized panel edges */
+  --input: #6b807a;                        /* 3.9:1+ against page, panels and fields (WCAG 1.4.11) */
+
+  --primary: #1b5b46;                      /* rich deep pine */
+  --primary-hover: #144534;
+  --primary-foreground: #ffffff;           /* 8.0:1 on primary */
+  --primary-soft: rgba(27, 91, 70, 0.1);
+  --primary-soft-foreground: #144534;      /* 9.2:1 on soft tint */
+
+  --success: #17693f;                      /* 6.2:1+ */
+  --success-soft: rgba(23, 105, 63, 0.1);
+  --warning: #8a4b0b;                      /* 6.3:1+ */
+  --warning-soft: rgba(196, 128, 32, 0.14);
+  --danger: #b42318;                       /* 6.1:1+ */
   --danger-foreground: #ffffff;
-  --danger-soft: #fee2e2;
-  --ring: #1d4ed8;
+  --danger-soft: rgba(180, 35, 24, 0.09);
+  --ring: #1b5b46;                         /* 7.4:1 focus ring */
   color-scheme: light;
 }
 
 .dark {
-  --background: #0b0f14;
-  --foreground: #e6edf3;      /* 16:1 */
-  --surface: #121821;
-  --surface-2: #1a222d;
-  --muted-foreground: #a3b3c2; /* 8.4:1 on surface */
-  --border: #2b3644;
-  --input: #7a8a9c;           /* 5.3:1 */
-  --primary: #7cb3ff;
-  --primary-foreground: #0b0f14; /* 9.1:1 */
-  --primary-soft: #1a2d4a;
-  --primary-soft-foreground: #cfe1ff;
-  --success: #5ee08f;
-  --success-soft: #11291b;
-  --warning: #fbbf5a;
-  --warning-soft: #2e230d;
-  --danger: #ff8a8a;
-  --danger-foreground: #0b0f14;
-  --danger-soft: #3a1414;
-  --ring: #7cb3ff;
+  --background: #101618;                   /* deep slate-pine charcoal */
+  --background-glow-1: rgba(94, 224, 181, 0.05);
+  --background-glow-2: rgba(70, 120, 150, 0.08);
+  --foreground: #f2f7f5;                   /* 16.9:1 on background */
+  --muted-foreground: #9caea9;             /* 7.9:1 on background, 7.3:1 on panels, 5.4:1 worst case */
+
+  --surface: rgba(22, 34, 38, 0.72);       /* frosted deep-pine panels */
+  --surface-raised: rgba(29, 44, 48, 0.94);
+  --surface-2: rgba(255, 255, 255, 0.06);  /* secondary buttons, tab rails */
+  --surface-hover: rgba(255, 255, 255, 0.1);
+  --field: rgba(255, 255, 255, 0.04);
+  --active: rgba(255, 255, 255, 0.08);     /* frosted active pill */
+
+  --border: rgba(110, 134, 130, 0.25);     /* ultra-fine silver-sage */
+  --border-strong: rgba(156, 174, 169, 0.35);
+  --input: #6e8682;                        /* 3.9:1+ against page, panels and fields (WCAG 1.4.11) */
+
+  --primary: #5ee0b5;                      /* flat mint-jade */
+  --primary-hover: #4ad1a4;
+  --primary-foreground: #0e1a16;           /* 10.8:1 on primary */
+  --primary-soft: rgba(94, 224, 181, 0.12);
+  --primary-soft-foreground: #a7efd5;      /* 9.8:1 on soft tint */
+
+  --success: #7be3a4;
+  --success-soft: rgba(123, 227, 164, 0.12);
+  --warning: #f2c46d;
+  --warning-soft: rgba(242, 196, 109, 0.12);
+  --danger: #ff9b94;
+  --danger-foreground: #1a0f0e;
+  --danger-soft: rgba(255, 155, 148, 0.12);
+  --ring: #5ee0b5;                         /* 11.1:1 focus ring */
   color-scheme: dark;
 }
 
@@ -56,11 +85,17 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
   --color-surface-2: var(--surface-2);
+  --color-surface-hover: var(--surface-hover);
+  --color-field: var(--field);
+  --color-active: var(--active);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-foreground: var(--primary-soft-foreground);
@@ -72,7 +107,8 @@
   --color-danger-foreground: var(--danger-foreground);
   --color-danger-soft: var(--danger-soft);
   --color-ring: var(--ring);
-  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --radius-card: var(--radius);
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 }
 
@@ -90,17 +126,25 @@ html, body { overflow: hidden; overscroll-behavior: none; }
 #root { position: relative; overflow: clip; }
 
 body {
-  background: var(--background);
+  /* Two very soft, fixed colour washes give the frosted panels something to blur. */
+  background:
+    radial-gradient(60rem 40rem at 10% -10%, var(--background-glow-1), transparent 60%),
+    radial-gradient(50rem 40rem at 100% 110%, var(--background-glow-2), transparent 60%),
+    var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Visible keyboard focus everywhere (REQ-A11Y-02). */
+/* Thin, theme-coloured scrollbars instead of the bright system default. */
+* { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+
+/* Visible keyboard focus everywhere (REQ-A11Y-02). The outline follows each control's own
+   rounded corners; it's a flat ring, never a glow. */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /* Programmatic focus targets (view containers, page headings) aren't controls: no ring. */

@@ -2,7 +2,7 @@ import type { AppSettings, AIProviderId } from '@shared/types'
 import { AI_PROVIDERS } from '@shared/types'
 import { getDb } from '../db/database'
 
-const DEFAULTS: AppSettings = { theme: 'system', textScale: 100 }
+const DEFAULTS: AppSettings = { theme: 'dark', textScale: 100 }
 
 export function readRaw(key: string): string | undefined {
   const row = getDb().prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as

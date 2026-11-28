@@ -68,14 +68,14 @@ export function ProfileView() {
     return (
       <div aria-busy="true" className="space-y-4">
         <div className="h-8 w-48 animate-pulse rounded bg-surface-2" />
-        <div className="h-40 animate-pulse rounded-xl bg-surface-2" />
+        <div className="h-40 animate-pulse rounded-card bg-surface-2" />
       </div>
     )
   }
 
   return (
     <div className="space-y-8">
-      <header className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-4 py-4 backdrop-blur">
+      <header className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/75 px-4 py-4 backdrop-blur-md">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -503,7 +503,7 @@ function Chip({
         type="button"
         onClick={onRemove}
         aria-label={removeLabel}
-        className="rounded-full p-1 hover:bg-background/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+        className="rounded-full p-1 transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       >
         <X aria-hidden="true" className="size-3.5" />
       </button>

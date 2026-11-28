@@ -123,7 +123,7 @@ export function SettingsView() {
           </TabsList>
           {PROVIDERS.map((p) => (
             <TabsContent key={p.id} value={p.id} className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-              <div className="rounded-lg border border-border bg-background p-4 text-sm leading-relaxed">
+              <div className="rounded-2xl border border-border bg-surface-2 p-4 text-sm leading-relaxed">
                 <h3 className="mb-2 font-medium">How to get a key</h3>
                 {p.instructions}
               </div>

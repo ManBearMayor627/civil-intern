@@ -22,6 +22,16 @@ CivilIntern is a local-first Electron + React + TypeScript desktop app for civil
 - Maintain WCAG AA contrast in both Light and Dark themes.
 - Avoid cluttered layouts; prioritize clean typography, generous spacing, and clear loading skeletons during AI web searches.
 
+### Design system: matte "Nordic Pine & Glassmorphic"
+All UI must follow this system. Tokens live in `src/renderer/src/index.css`; use the token classes (`bg-surface`, `bg-surface-2`, `bg-active`, `bg-field`, `border-border`, `border-input`, `bg-primary`, `text-muted-foreground`, …) and never hard-code colours in components.
+- **Dark (default) palette:** background `#101618`; frosted panels `rgba(22,34,38,0.72)` (dialogs and menus `rgba(29,44,48,0.94)`); fine borders `rgba(110,134,130,0.25)`; text `#F2F7F5` / muted `#9CAEA9`; primary mint-jade `#5EE0B5` (hover `#4AD1A4`) with dark forest text `#0E1A16`.
+- **Light palette:** background `#F3F7F5`; panels `rgba(255,255,255,0.82)`; borders `rgba(154,174,169,0.35)`; text `#12201D` / muted `#4B5E59`; primary deep pine `#1B5B46` (hover `#144534`) with white text.
+- **Glass:** cards, the sidebar, Kanban columns, dialogs and menus use a translucent surface token plus `backdrop-blur-md` over the page's two very soft background washes.
+- **Matte, never glowing:** no neon or coloured `box-shadow`s, glows, or gradients on buttons, tabs, badges or active states. Primary buttons are flat fills that darken slightly on hover; secondary buttons are a translucent fill (`bg-surface-2`) with a soft border; the active sidebar item and active tab are a frosted pill (`bg-active`) with a thin `border-border-strong`.
+- **Curves:** `rounded-card` (`--radius`, 1.25rem) for cards, panels and dialogs; `rounded-2xl` for nested panels and list rows; `rounded-xl` for inputs, buttons, selects and tabs; `rounded-full` for discipline, location and skill tags.
+- **Motion:** calm `transition-colors duration-200` on hover; respect `prefers-reduced-motion`.
+- **Contrast (REQ-A11Y-01):** every text/background pair is ≥ 4.5:1 and every control outline and focus ring ≥ 3:1, measured with translucent layers composited over the background. Decorative panel borders may be low-contrast, but form controls (inputs, selects, checkboxes) must use `border-input`, which meets 3:1. When adding or changing a token, re-check contrast in both themes.
+
 ## Workflow
 - Work **one Milestone at a time** as defined in `SPEC.md`.
 - After completing each Milestone, run typecheck (`npm run typecheck`), lint/build checks, and summarize what was built and how to test it before moving to the next Milestone.

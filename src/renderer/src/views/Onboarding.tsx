@@ -51,7 +51,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
           </ol>
         </div>
 
-        <Card className="bg-background p-8">
+        <Card className="p-8">
           {step === 0 && (
             <div className="space-y-6">
               <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
@@ -61,7 +61,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
                 CivilIntern helps you discover internships and firms, research their projects, check your resume’s fit,
                 draft cover letters, and track every application.
               </p>
-              <div className="flex gap-3 rounded-lg bg-surface-2 p-4 text-sm">
+              <div className="flex gap-3 rounded-2xl bg-surface-2 p-4 text-sm">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" />
                 <p>
                   <strong>Everything stays on your computer.</strong> CivilIntern uses your own AI provider key
@@ -115,7 +115,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
                 </h1>
                 <p className="text-sm text-muted-foreground">Test the connection, then save to finish setup.</p>
               </div>
-              <div className="rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed">
+              <div className="rounded-2xl border border-border bg-surface-2 p-4 text-sm leading-relaxed">
                 <h2 className="mb-2 font-medium">How to get a key</h2>
                 {meta.instructions}
               </div>

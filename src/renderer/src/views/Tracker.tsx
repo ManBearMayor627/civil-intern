@@ -263,8 +263,8 @@ function Board({
               if (opp) void onMove(opp, status)
             }}
             className={cn(
-              'flex w-72 shrink-0 flex-col rounded-xl border border-border bg-surface/60 p-3 transition-colors',
-              dragOver === status && 'border-primary bg-primary-soft/40'
+              'flex w-72 shrink-0 flex-col rounded-card border border-border bg-surface p-3 backdrop-blur-md transition-colors duration-200',
+              dragOver === status && 'border-primary bg-primary-soft'
             )}
           >
             <h2 id={`col-${status}`} className="mb-3 flex items-center justify-between px-1 text-sm font-semibold">
@@ -272,7 +272,7 @@ function Board({
               <Badge>{cards.length}</Badge>
             </h2>
             {cards.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+              <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
                 Nothing here
               </p>
             ) : (
@@ -285,7 +285,7 @@ function Board({
                       e.dataTransfer.setData('text/plain', o.id)
                       e.dataTransfer.effectAllowed = 'move'
                     }}
-                    className="cursor-grab space-y-2 rounded-lg border border-border bg-background p-3 shadow-sm active:cursor-grabbing"
+                    className="cursor-grab space-y-2 rounded-xl border border-border bg-surface-2 p-3 transition-colors duration-200 hover:bg-surface-hover active:cursor-grabbing"
                   >
                     <div className="flex flex-wrap gap-1.5">
                       <DeadlineBadge deadline={o.deadline} status={o.status} />
@@ -391,10 +391,10 @@ function TrackerTable({
   }
 
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl border border-border">
+    <div className="mt-2 overflow-x-auto rounded-card border border-border bg-surface backdrop-blur-md">
       <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
         <caption className="sr-only">Saved opportunities. Column headers sort the table.</caption>
-        <thead className="bg-surface-2/60">
+        <thead className="bg-surface-2">
           <tr>
             {COLUMNS.map((c) => {
               const active = sort.key === c.key

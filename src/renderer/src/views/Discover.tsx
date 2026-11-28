@@ -683,7 +683,7 @@ function SavedTab({
             <button
               type="button"
               onClick={() => onOpen(o.id)}
-              className="flex w-full items-center gap-4 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="flex w-full items-center gap-4 rounded-2xl border border-border bg-surface p-4 text-left backdrop-blur-md transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
