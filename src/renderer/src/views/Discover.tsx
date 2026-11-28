@@ -163,6 +163,7 @@ function SearchTab({
   const [profileError, setProfileError] = React.useState<string | null>(null)
   /** Cities added on this form without saving them to the Profile. */
   const [extraCities, setExtraCities] = React.useState<TargetCity[]>([])
+  const [cityError, setCityError] = React.useState<string | null>(null)
   const [city, setCity] = React.useState<string | null>(null)
   const [discipline, setDiscipline] = React.useState<SubDiscipline | null>(null)
 
@@ -258,6 +259,20 @@ function SearchTab({
     setCity(existing?.name ?? c.name)
   }
 
+  /** Removes a city from the choices (and from the Profile if it's saved there). Saved searches stay. */
+  const removeCity = async (c: TargetCity) => {
+    setCityError(null)
+    try {
+      if (profile.targetCities.some((x) => x.name === c.name)) {
+        setProfile(await call(window.api.profile.update({ targetCities: profile.targetCities.filter((x) => x.name !== c.name) })))
+      }
+      setExtraCities((xs) => xs.filter((x) => x.name !== c.name))
+      if (city === c.name) setCity(cityOptions.find((x) => x.name !== c.name)?.name ?? null)
+    } catch (err) {
+      setCityError(`Couldn’t remove ${c.name}: ${errorMessage(err)}`)
+    }
+  }
+
   const remove = async (run: DiscoveryRun) => {
     setListError(null)
     try {
@@ -293,6 +308,28 @@ function SearchTab({
                   description: c.radiusMiles ? `Within ${c.radiusMiles} miles` : 'City only'
                 }))}
               />
+            )}
+            {cityOptions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                <span className="text-muted-foreground">Remove a city:</span>
+                {cityOptions.map((c) => (
+                  <Button
+                    key={c.name}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void removeCity(c)}
+                    aria-label={`Remove ${c.name} from your locations`}
+                  >
+                    <X aria-hidden="true" /> {c.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {cityError && (
+              <p role="alert" className="text-sm text-danger">
+                {cityError}
+              </p>
             )}
             <AddCityForm onAdd={addCity} />
           </fieldset>
