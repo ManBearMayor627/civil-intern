@@ -107,7 +107,7 @@ export function OpportunityDetail({
 
       <header className="space-y-3">
         <ListingBadge type={opp.listingType} />
-        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight focus-visible:outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-bold tracking-tight focus-visible:outline-none">
           {opp.roleTitle}
           <span className="block text-lg font-medium text-muted-foreground">{opp.companyName}</span>
         </h1>

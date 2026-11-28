@@ -53,7 +53,7 @@ export function WorkshopView({ initialOpportunityId, onNavigate }: { initialOppo
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Cover Letter Workshop</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Cover Letter Workshop</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Draft, review and tailor a letter for each opportunity. Every change saves automatically.
           </p>
@@ -248,6 +248,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          variant="accent"
           onClick={() => (hasText ? setConfirmReplace(true) : void startDraft())}
           disabled={!aiConfig.isReady || drafting || reviewing}
         >

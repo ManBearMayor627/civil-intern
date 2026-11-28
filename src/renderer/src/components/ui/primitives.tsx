@@ -22,7 +22,7 @@ export function Label({ className, ...props }: React.ComponentProps<typeof Label
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
-  return <section className={cn('rounded-xl border border-border bg-surface p-6', className)} {...props} />
+  return <section className={cn('rounded-xl border border-border bg-surface p-6 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_16px_-8px_rgb(0_0_0/0.12)]', className)} {...props} />
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

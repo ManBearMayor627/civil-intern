@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import type { DiscoveredItem, DiscoveryRun, ManualImportInput, Opportunity, SubDiscipline, UserProfile } from '@shared/types'
 import { SUB_DISCIPLINES } from '@shared/types'
+import { DisciplinePicker } from '@/components/DisciplinePicker'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
 import { providerMeta } from '@/lib/providers'
@@ -86,7 +87,7 @@ export function DiscoverView({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Find Internships</h1>
+        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Find Internships</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Find Summer 2027 postings and civil engineering firms near you, or import a posting from Handshake.
         </p>
@@ -261,21 +262,15 @@ function SearchTab({
 
           <fieldset className="space-y-3">
             <legend className="text-sm font-semibold">Sub-disciplines</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {SUB_DISCIPLINES.map((d) => (
-                <CheckboxField
-                  key={d}
-                  id={`disc-${d}`}
-                  label={d}
-                  checked={disciplines.has(d)}
-                  onCheckedChange={(on) => setDisciplines((s) => toggle(s, d, on))}
-                />
-              ))}
-            </div>
+            <DisciplinePicker
+              idPrefix="disc"
+              isSelected={(d) => disciplines.has(d)}
+              onToggle={(d, on) => setDisciplines((s) => toggle(s, d, on))}
+            />
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={!canSearch} aria-disabled={!canSearch}>
+            <Button type="submit" variant="accent" size="lg" disabled={!canSearch} aria-disabled={!canSearch}>
               {running ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Search aria-hidden="true" />}
               {running ? 'Searching…' : 'Search for internships'}
             </Button>

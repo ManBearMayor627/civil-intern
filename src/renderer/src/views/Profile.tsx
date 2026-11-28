@@ -1,13 +1,13 @@
 import * as React from 'react'
 import { CheckCircle2, CircleDot, Loader2, MapPin, Plus, TriangleAlert, X } from 'lucide-react'
 import type { DocumentRecord, DocumentType, TargetCity, UserProfile } from '@shared/types'
-import { KNOWN_SOFTWARE as SKILL_SUGGESTIONS, SUB_DISCIPLINES } from '@shared/types'
+import { KNOWN_SOFTWARE as SKILL_SUGGESTIONS } from '@shared/types'
 import { call, errorMessage } from '@/lib/api'
 import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { CheckboxField } from '@/components/ui/radix'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
+import { DisciplinePicker } from '@/components/DisciplinePicker'
 
 type Editable = Omit<UserProfile, 'updatedAt'>
 type Section = 'contact' | 'locations' | 'disciplines' | 'skills'
@@ -77,7 +77,7 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
     <div className="space-y-8">
       <header className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-4 py-4 backdrop-blur">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Profile</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Everything here is saved automatically to this computer. There’s no Save button to remember.
           </p>
@@ -112,28 +112,20 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
         <SectionHeader
           id="disciplines-heading"
           title="Civil sub-disciplines"
-          description="Pick the areas you want internships in. Discovery searches use these."
+          description="Pick the areas you want internships in. Discovery searches use these. Not sure what each one involves? See the Sub-disciplines page."
           status={sections.disciplines}
         />
         <fieldset>
           <legend className="sr-only">Civil sub-disciplines</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {SUB_DISCIPLINES.map((s) => (
-              <CheckboxField
-                key={s}
-                id={`sub-${s}`}
-                label={s}
-                checked={profile.subDisciplines.includes(s)}
-                onCheckedChange={(on) =>
-                  void persist('disciplines', {
-                    subDisciplines: on
-                      ? [...profile.subDisciplines, s]
-                      : profile.subDisciplines.filter((x) => x !== s)
-                  })
-                }
-              />
-            ))}
-          </div>
+          <DisciplinePicker
+            idPrefix="sub"
+            isSelected={(s) => profile.subDisciplines.includes(s)}
+            onToggle={(s, on) =>
+              void persist('disciplines', {
+                subDisciplines: on ? [...profile.subDisciplines, s] : profile.subDisciplines.filter((x) => x !== s)
+              })
+            }
+          />
         </fieldset>
       </Card>
 

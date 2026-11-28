@@ -54,7 +54,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
         <Card className="bg-background p-8">
           {step === 0 && (
             <div className="space-y-6">
-              <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
+              <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-bold tracking-tight">
                 Find your Summer 2027 civil engineering internship
               </h1>
               <p className="text-muted-foreground">
@@ -82,7 +82,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
           {step === 1 && (
             <div className="space-y-6">
               <div className="space-y-1">
-                <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
+                <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-bold tracking-tight">
                   Choose your AI provider
                 </h1>
                 <p className="text-sm text-muted-foreground">
@@ -110,7 +110,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
           {step === 2 && (
             <div className="space-y-6">
               <div className="space-y-1">
-                <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
+                <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-bold tracking-tight">
                   Connect {meta.name}
                 </h1>
                 <p className="text-sm text-muted-foreground">Test the connection, then save to finish setup.</p>

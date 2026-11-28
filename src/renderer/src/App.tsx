@@ -4,6 +4,9 @@ import {
   FileText,
   HardHat,
   KanbanSquare,
+  Layers,
+  Moon,
+  Sun,
   Search,
   Settings as SettingsIcon,
   TriangleAlert,
@@ -21,13 +24,15 @@ import { ProfileView } from '@/views/Profile'
 import { DiscoverView } from '@/views/Discover'
 import { WorkshopView } from '@/views/Workshop'
 import { TrackerView } from '@/views/Tracker'
+import { DisciplinesView } from '@/views/Disciplines'
 
-type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'settings'
+type ViewId = 'discover' | 'tracker' | 'workshop' | 'profile' | 'fields' | 'settings'
 
 // Ordered like the student's workflow: set up the profile, find internships, track them, write
 // letters. Settings is one-time setup, so it sits apart at the bottom (see `divider`).
 const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milestone: string; divider?: boolean }[] = [
   { id: 'profile', label: 'Profile', icon: UserRound, blurb: 'Upload your Master Resume and set target cities and sub-disciplines.', milestone: 'Profile & Documents' },
+  { id: 'fields', label: 'Sub-disciplines', icon: Layers, blurb: 'What each area of civil engineering involves and what interns do.', milestone: '' },
   { id: 'discover', label: 'Find Internships', icon: Search, blurb: 'Find Summer 2027 postings and target firms, or import from Handshake.', milestone: 'Discovery & Firm Dossiers' },
   { id: 'tracker', label: 'My Applications', icon: KanbanSquare, blurb: 'Track every application on a Kanban board or sortable table.', milestone: 'Application Tracker' },
   { id: 'workshop', label: 'Cover Letters', icon: FileText, blurb: 'Draft, review, and export tailored cover letters.', milestone: 'Cover Letter Workshop' },
@@ -35,7 +40,7 @@ const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milesto
 ]
 
 export function App() {
-  const { aiConfig } = useApp()
+  const { aiConfig, settings, updateSettings } = useApp()
   const [skippedOnboarding, setSkippedOnboarding] = React.useState(false)
   const [view, setView] = React.useState<ViewId>('discover')
   /** Opportunity to open when jumping into the Cover Letter Workshop. */
@@ -86,9 +91,9 @@ export function App() {
         Skip to content
       </a>
 
-      <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
-        <div className="flex items-center gap-2 px-5 py-5 text-base font-semibold">
-          <HardHat aria-hidden="true" className="size-5 text-primary" />
+      <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+        <div className="flex items-center gap-2 px-5 py-6 font-display text-xl font-semibold tracking-tight">
+          <HardHat aria-hidden="true" className="size-6 text-[#f2b45a]" />
           CivilIntern
         </div>
         <nav aria-label="Main" className="flex-1 px-3">
@@ -100,14 +105,14 @@ export function App() {
                   onClick={() => go(id)}
                   aria-current={view === id ? 'page' : undefined}
                   className={cn(
-                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                    view === id && 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground'
+                    'flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-[15px] font-medium text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2b45a]',
+                    view === id && 'bg-[#2d6a4f] text-white hover:bg-[#2d6a4f] hover:text-white'
                   )}
                 >
                   <Icon aria-hidden="true" className="size-4" />
                   {label}
                   {id === 'profile' && hasResume === false && (
-                    <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                    <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
                       Start here
                     </span>
                   )}
@@ -116,20 +121,29 @@ export function App() {
             ))}
           </ul>
         </nav>
-        <div className="border-t border-border p-4 text-xs">
+        <div className="px-3 pb-3">
+          <ThemeToggle
+            dark={
+              settings.theme === 'dark' ||
+              (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+            }
+            onToggle={(dark) => void updateSettings({ theme: dark ? 'light' : 'dark' })}
+          />
+        </div>
+        <div className="border-t border-sidebar-border p-4 text-xs">
           {active && aiConfig.isReady ? (
-            <p className="text-muted-foreground">
-              AI: <span className="font-medium text-foreground">{active.name}</span>
+            <p className="text-sidebar-muted">
+              AI: <span className="font-medium text-sidebar-foreground">{active.name}</span>
             </p>
           ) : (
-            <Button variant="link" size="sm" onClick={() => go('settings')} className="text-xs">
+            <Button variant="link" size="sm" onClick={() => go('settings')} className="text-xs text-[#f2b45a]">
               <TriangleAlert aria-hidden="true" /> Set up an AI provider
             </Button>
           )}
         </div>
       </aside>
 
-      <main id="main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus-visible:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} className="topo-bg min-w-0 flex-1 overflow-y-auto focus-visible:outline-none">
         <div
           className={cn(
             'mx-auto px-8 py-10',
@@ -138,6 +152,8 @@ export function App() {
         >
           {view === 'settings' ? (
             <SettingsView />
+          ) : view === 'fields' ? (
+            <DisciplinesView />
           ) : view === 'profile' ? (
             <ProfileView onResumeChange={checkResume} />
           ) : view === 'discover' ? (
@@ -155,11 +171,26 @@ export function App() {
   )
 }
 
+/** One-click switch between the Sandstone (light) and Asphalt (dark) themes. */
+function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: (dark: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(dark)}
+      aria-label={dark ? 'Switch to the Sandstone (light) theme' : 'Switch to the Asphalt (dark) theme'}
+      className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2b45a]"
+    >
+      {dark ? <Sun aria-hidden="true" className="size-4 text-[#f2b45a]" /> : <Moon aria-hidden="true" className="size-4" />}
+      {dark ? 'Sandstone theme' : 'Asphalt theme'}
+    </button>
+  )
+}
+
 function ComingSoon({ title, blurb, milestone }: { title: string; blurb: string; milestone: string }) {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">{title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{blurb}</p>
       </header>
       <Card className="flex flex-col items-start gap-3">
