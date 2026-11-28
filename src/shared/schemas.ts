@@ -287,17 +287,21 @@ export const reviewResponseSchema = z.object({
     .max(12)
 })
 
+/** Trims a model's string to `max` characters instead of failing the whole answer over a wordy field. */
+const clipped = (max: number) => z.string().transform((v) => v.trim().slice(0, max))
+
 /** AI: every factual claim in a letter and where it comes from (REQ-CLG-19). */
 export const claimTraceSchema = z.object({
   claims: z
     .array(
       z.object({
-        claim: z.string().trim().min(1).max(400),
+        claim: clipped(600).pipe(z.string().min(1)),
         source: z.enum(['resume', 'student', 'posting', 'dossier', 'none']),
-        evidence: z.string().max(400).default('')
+        evidence: clipped(600).default('')
       })
     )
-    .max(40)
+    // A dense letter can have many claims; keep them all rather than failing the check.
+    .transform((list) => list.slice(0, 80))
 })
 
 /** AI: the independent critic's rubric scores (REQ-CLG-19a, REQ-CLG-20). */
@@ -307,9 +311,9 @@ export const criticSchema = z.object({
       z.object({
         criterion: z.enum(RUBRIC_CRITERIA),
         score: z.number().int().min(1).max(4),
-        reason: z.string().trim().min(1).max(300),
-        quote: z.string().max(800).optional(),
-        fix: z.string().max(400).optional()
+        reason: clipped(600).pipe(z.string().min(1)),
+        quote: clipped(1200).optional(),
+        fix: clipped(800).optional()
       })
     )
     .length(4)

@@ -15,6 +15,7 @@ import type {
   OpportunityPatch,
   ReviewResult
 } from '@shared/types'
+import { LETTER_STEPS } from '@shared/types'
 import { ApiError, call, errorMessage } from '@/lib/api'
 
 export type TaskState =
@@ -45,7 +46,7 @@ interface State {
    */
   discoveryProgress: (DiscoveryProgress & { stepStartedAt: number; startedAt: number }) | null
   /** Live stage of a cover letter's review loop, by opportunity id (REQ-CLG-19d). */
-  letterProgress: Record<string, (LetterProgress & { stepStartedAt: number }) | undefined>
+  letterProgress: Record<string, (LetterProgress & { stepStartedAt: number; reached: number }) | undefined>
 }
 
 let state: State = {
@@ -285,7 +286,12 @@ window.api.coverLetters.onProgress((p) => {
     letterProgress: {
       ...state.letterProgress,
       [p.opportunityId]: p.step
-        ? { ...p, stepStartedAt: prev?.step === p.step && prev.detail === p.detail ? prev.stepStartedAt : Date.now() }
+        ? {
+            ...p,
+            stepStartedAt: prev?.step === p.step && prev.detail === p.detail ? prev.stepStartedAt : Date.now(),
+            // Furthest stage so far, so the list doesn't step back when Checking runs again.
+            reached: Math.max(prev?.reached ?? 0, LETTER_STEPS.indexOf(p.step))
+          }
         : undefined
     }
   })

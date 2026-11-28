@@ -452,8 +452,10 @@ export interface LetterScorecard {
   claimCount: number
   /** Ids of the quality gates that failed on the scored text. */
   failedGates: string[]
-  /** Revision rounds the review loop ran before releasing (0–2). */
+  /** Revisions in the released text (0–2). Can be fewer than roundsRun if an earlier version scored best. */
   revisions: number
+  /** Revision rounds the loop attempted. Missing on scorecards saved before this existed. */
+  roundsRun?: number
   /** Set when no version passed the must-pass checks (REQ-CLG-19c). */
   warning: string | null
   /** True when the student rescored after editing. */
@@ -500,6 +502,8 @@ export interface DraftResult {
   suggestedDetails: { field: string; effect?: string }[]
   /** Set when the draft was written but the review loop couldn't finish (e.g. network loss). */
   reviewError: string | null
+  /** True when the review finished at least one check before the error (so a scorecard exists). */
+  reviewStoppedEarly: boolean
 }
 
 export interface ReviewResult {

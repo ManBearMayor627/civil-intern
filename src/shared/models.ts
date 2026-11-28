@@ -160,7 +160,8 @@ export const TYPICAL_MONTH: Record<string, number> = {
   'Fit check': 10,
   'Cover letter draft': 6,
   'Cover letter review': 6,
-  'Cover letter rescore': 6
+  // Only after hand edits, so less often than drafts.
+  'Cover letter rescore': 3
 }
 
 /** Estimated USD cost of one action, or null when a chosen model isn't in the catalog. */

@@ -37,7 +37,7 @@ import { getDb } from '../db/database'
 import * as ai from './aiService'
 import { unsupportedTerms } from './claimGuard'
 import { AppFailure } from './errors'
-import { once } from './inflight'
+import { isRunning, once } from './inflight'
 import { buildDocx, buildPdf, type LetterParts } from './letterExport'
 import { getOpportunity, markDrafting } from './opportunityService'
 import { getDocument, getProfile } from './profileService'
@@ -219,8 +219,10 @@ function standingPhrase(standing: string): string {
       return 'rising senior'
     case 'Graduate student':
       return 'graduate student'
+    case 'Freshman':
+      return 'incoming first-year student'
     default:
-      return 'first-year student'
+      return 'student'
   }
 }
 
@@ -453,7 +455,17 @@ function problemList(e: Evaluation): string[] {
   return out
 }
 
-function toScorecard(text: string, e: Evaluation, revisions: number, warning: string | null, rescored: boolean): LetterScorecard {
+const MUST_PASS_WARNING =
+  'This letter doesn’t pass every must-pass check (nothing invented, nothing copied from your resume, every claim backed up). Fix the flagged items before you send it.'
+
+function toScorecard(
+  text: string,
+  e: Evaluation,
+  revisions: number,
+  roundsRun: number,
+  warning: string | null,
+  rescored: boolean
+): LetterScorecard {
   return {
     criteria: e.criteria,
     total: e.total,
@@ -461,6 +473,7 @@ function toScorecard(text: string, e: Evaluation, revisions: number, warning: st
     claimCount: e.claimCount,
     failedGates: e.failedGates,
     revisions,
+    roundsRun,
     warning,
     rescored,
     scoredContent: text,
@@ -537,20 +550,21 @@ Return the full revised letter as the "letter" field.`
       const passing = scored.filter((v) => releasable(v.evaluation)).sort(byScore)
       const pick = passing[0] ?? [...scored].sort(byScore)[0]
       const text = pick?.text ?? versions[versions.length - 1].text
-      const warning =
-        pick && !passing.length
-          ? 'No version passed every must-pass check (nothing invented, nothing copied from your resume, every claim backed up). Fix the flagged items before you send this letter.'
-          : null
+      const warning = pick && !passing.length ? MUST_PASS_WARNING : null
+      // Revisions in the released text (the pick may be an earlier version), and rounds attempted.
+      const revisions = pick ? versions.indexOf(pick) : 0
+      const roundsRun = versions.length - 1
 
       progress('done', null)
       const saved = upsert(opp, text, [])
-      saveScorecard(saved.id, pick ? toScorecard(text, pick.evaluation, versions.length - 1, warning, false) : null)
+      saveScorecard(saved.id, pick ? toScorecard(text, pick.evaluation, revisions, roundsRun, warning, false) : null)
       markDrafting(opp.id)
       return {
         letter: getLetter(opp.id) as CoverLetter,
         unsupportedTerms: unsupportedTerms(text, resume),
         suggestedDetails: readiness.suggested,
-        reviewError
+        reviewError,
+        reviewStoppedEarly: reviewError !== null && !!pick
       }
     } finally {
       progress(null, null)
@@ -561,6 +575,10 @@ Return the full revised letter as the "letter" field.`
 /** REQ-CLG-20a: re-runs the gates, claim trace and critic on the saved text. Never rewrites it. */
 export function rescoreLetter(opportunityId: string): Promise<CoverLetter> {
   return once(`rescore:${opportunityId}`, 'Rescoring this letter', async () => {
+    // A draft and a rescore share one progress list; don't let one clear the other's.
+    if (isRunning(`draft:${opportunityId}`)) {
+      throw new AppFailure('validation', 'A draft for this letter is still being written and reviewed. Rescore once it finishes.')
+    }
     const opp = getOpportunity(opportunityId)
     const resume = requireResume()
     const letter = getLetter(opportunityId)
@@ -571,7 +589,11 @@ export function rescoreLetter(opportunityId: string): Promise<CoverLetter> {
     try {
       sendLetterProgress({ opportunityId, step: 'checking', detail: 'Checking facts and scoring your letter' })
       const e = await evaluate(letter.content, ctx)
-      saveScorecard(letter.id, toScorecard(letter.content, e, letter.scorecard?.revisions ?? 0, null, true))
+      const prev = letter.scorecard
+      saveScorecard(
+        letter.id,
+        toScorecard(letter.content, e, prev?.revisions ?? 0, prev?.roundsRun ?? 0, releasable(e) ? null : MUST_PASS_WARNING, true)
+      )
       return getLetter(opportunityId) as CoverLetter
     } finally {
       sendLetterProgress({ opportunityId, step: null, detail: null })

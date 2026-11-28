@@ -359,8 +359,17 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
               </p>
               {draftInfo.reviewError && (
                 <p>
-                  <strong>The automatic review didn’t finish</strong> ({draftInfo.reviewError}), so this draft wasn’t
-                  checked. Click <strong>Score this letter</strong> to try the check again.
+                  {draftInfo.reviewStoppedEarly ? (
+                    <>
+                      <strong>The automatic review stopped early</strong> ({draftInfo.reviewError}). The scorecard shows
+                      the last check that finished. Click <strong>Rescore</strong> to check again.
+                    </>
+                  ) : (
+                    <>
+                      <strong>The automatic review didn’t finish</strong> ({draftInfo.reviewError}), so this draft wasn’t
+                      checked. Click <strong>Score this letter</strong> to try the check again.
+                    </>
+                  )}
                 </p>
               )}
               <p>
@@ -452,6 +461,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
             content={content}
             hasText={hasText}
             canScore={aiConfig.isReady && !busy}
+            offerRescore={!!draftInfo?.reviewError}
             rescoring={rescoring}
             rescoreTask={rescoreTask}
             progressDetail={rescoring ? (progress?.detail ?? null) : null}
@@ -616,8 +626,16 @@ const STEP_LABEL: Record<(typeof LETTER_STEPS)[number], { label: string; hint: s
 }
 
 /** The review loop's stages, fed by progress events from Main. Revising is skipped when nothing needs fixing. */
-function LoopProgress({ progress, startedAt }: { progress: (LetterProgress & { stepStartedAt: number }) | undefined; startedAt: number }) {
+function LoopProgress({
+  progress,
+  startedAt
+}: {
+  progress: (LetterProgress & { stepStartedAt: number; reached: number }) | undefined
+  startedAt: number
+}) {
   const current = progress?.step ? LETTER_STEPS.indexOf(progress.step) : 0
+  // Checking runs again after Revising; keep Revising marked done rather than stepping back.
+  const reached = Math.max(current, progress?.reached ?? 0)
   return (
     <div className="space-y-4 rounded-lg border border-border bg-surface-2 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -628,7 +646,7 @@ function LoopProgress({ progress, startedAt }: { progress: (LetterProgress & { s
       </div>
       <ol className="space-y-3">
         {LETTER_STEPS.map((step, i) => {
-          const state = i < current ? 'done' : i === current ? 'active' : 'todo'
+          const state = i === current ? 'active' : i < current || i <= reached ? 'done' : 'todo'
           return (
             <li key={step} className="flex gap-3" aria-current={state === 'active' ? 'step' : undefined}>
               <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center">
@@ -662,7 +680,10 @@ function LoopProgress({ progress, startedAt }: { progress: (LetterProgress & { s
 
 function revisedLine(sc: LetterScorecard): string {
   if (sc.rescored) return 'Rescored after your edits'
-  if (sc.revisions === 0) return 'Reviewed · no revisions needed'
+  const tries = sc.roundsRun ?? sc.revisions
+  if (sc.revisions === 0) {
+    return tries === 0 ? 'Reviewed · no revisions needed' : 'Reviewed · the first draft scored best, so it was kept'
+  }
   return `Reviewed and revised ${sc.revisions === 1 ? 'once' : 'twice'}`
 }
 
@@ -671,6 +692,7 @@ function ScorecardCard({
   content,
   hasText,
   canScore,
+  offerRescore,
   rescoring,
   rescoreTask,
   progressDetail,
@@ -683,6 +705,8 @@ function ScorecardCard({
   content: string
   hasText: boolean
   canScore: boolean
+  /** Show Rescore even without edits, e.g. after the review loop stopped early. */
+  offerRescore: boolean
   rescoring: boolean
   rescoreTask: TaskState | undefined
   progressDetail: string | null
@@ -712,7 +736,7 @@ function ScorecardCard({
             {sc ? revisedLine(sc) : 'Score this letter the way a hiring manager would, and check every claim against your resume.'}
           </CardDescription>
         </div>
-        {(edited || !sc) && hasText && (
+        {(edited || !sc || offerRescore) && hasText && (
           <Button size="sm" variant="secondary" onClick={onRescore} disabled={!canScore}>
             {rescoring ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RefreshCw aria-hidden="true" />}
             {rescoring ? 'Scoring…' : sc ? 'Rescore' : 'Score this letter'}

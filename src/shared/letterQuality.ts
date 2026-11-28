@@ -137,12 +137,17 @@ export function copiedPassages(body: string, resume: string): string[] {
     // Extend the match as far as it keeps overlapping the resume.
     let end = i + PARROT_RUN
     while (end < words.length && shingles.has(words.slice(end - PARROT_RUN + 1, end + 1).join(' '))) end++
-    // A long official name ("City of New York Department of Urban Planning") isn't copying.
-    if (!isProperName(cased.slice(i, end))) runs.push(words.slice(i, end).join(' '))
+    // An employer's official name ("City of New York Department of Urban Planning") isn't
+    // copying. Longer Title Case runs (project titles, skill lists) still count.
+    const run = cased.slice(i, end)
+    if (!(run.length <= MAX_NAME_WORDS && isProperName(run))) runs.push(words.slice(i, end).join(' '))
     i = end
   }
   return runs
 }
+
+/** Longest run treated as an official name rather than copied text. */
+const MAX_NAME_WORDS = 9
 
 const NAME_JOINERS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'de'])
 
