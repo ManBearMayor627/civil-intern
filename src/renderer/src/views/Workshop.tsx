@@ -140,13 +140,19 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
 
   // Live quality checks (REQ-CLG-14–18): need the resume text and the banned-phrase list.
   const [qualityData, setQualityData] = React.useState<{ resume: string; banned: BannedPhrase[] } | null>(null)
-  React.useEffect(() => {
+  const [qualityError, setQualityError] = React.useState<string | null>(null)
+  const loadQualityData = React.useCallback(() => {
     Promise.all([call(window.api.documents.list()), call(window.api.coverLetters.getBannedPhrases())])
-      .then(([docs, banned]) =>
+      .then(([docs, banned]) => {
+        setQualityError(null)
         setQualityData({ resume: docs.find((d) => d.type === 'master_resume')?.extractedText ?? '', banned })
-      )
-      .catch(() => setQualityData(null))
+      })
+      .catch((err) => {
+        setQualityData(null)
+        setQualityError(errorMessage(err))
+      })
   }, [])
+  React.useEffect(loadQualityData, [loadQualityData])
   const gates = React.useMemo(
     () =>
       qualityData && content.trim()
@@ -398,6 +404,17 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
                 </span>
               </div>
               {gates && <QualityChecks gates={gates} />}
+              {qualityError && (
+                <Alert tone="danger" className="mt-4">
+                  <TriangleAlert aria-hidden="true" />
+                  <span>
+                    Couldn’t load the quality checks: {qualityError}{' '}
+                    <Button variant="ghost" size="sm" onClick={loadQualityData}>
+                      Try again
+                    </Button>
+                  </span>
+                </Alert>
+              )}
             </>
           )}
         </Card>
@@ -459,14 +476,14 @@ function QualityChecks({ gates }: { gates: GateResult[] }) {
                 <span className="text-muted-foreground"> · {g.detail}</span>
               </p>
               {g.id === 'copied' &&
-                g.items.slice(0, 2).map((it) => (
-                  <p key={it.text} className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">
+                g.items.slice(0, 2).map((it, k) => (
+                  <p key={`${k}-${it.text}`}className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">
                     “{it.text}”
                   </p>
                 ))}
               {g.id === 'banned' &&
-                g.items.map((it) => (
-                  <p key={it.text} className="text-xs text-muted-foreground">
+                g.items.map((it, k) => (
+                  <p key={`${k}-${it.text}`}className="text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">“{it.text}”</span>: {it.note}
                   </p>
                 ))}
@@ -620,7 +637,7 @@ function SuggestionsPanel({
           {droppedCount > 0 && (
             <p className="text-xs text-muted-foreground">
               {droppedCount} suggestion{droppedCount === 1 ? ' was' : 's were'} left out because {droppedCount === 1 ? 'it' : 'they'} didn’t match your
-              letter or added claims your resume doesn’t support.
+              letter or failed a quality check (an unsupported claim, copied resume wording or a banned phrase).
             </p>
           )}
           <div role="group" aria-label="Filter suggestions by category" className="flex flex-wrap gap-1.5">

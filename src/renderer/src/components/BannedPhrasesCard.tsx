@@ -22,11 +22,15 @@ export function BannedPhrasesCard() {
       .catch((err) => setError(errorMessage(err)))
   }, [])
 
+  // Rows with a blank phrase aren't saved, but stay on screen so the student can finish them;
+  // only a reset takes the list from the server.
   const save = async (next: BannedPhrase[] | null, note: string) => {
     setError(null)
     setSavedNote(null)
+    if (next) setList(next)
     try {
-      setList(await call(window.api.coverLetters.saveBannedPhrases(next)))
+      const saved = await call(window.api.coverLetters.saveBannedPhrases(next))
+      if (next === null) setList(saved)
       setSavedNote(note)
     } catch (err) {
       setError(errorMessage(err))

@@ -14,8 +14,9 @@ export interface BannedPhrase {
 
 /** The Guide's list, plus a few common ones, each with a better alternative. Students can edit it. */
 export const DEFAULT_BANNED_PHRASES: BannedPhrase[] = [
-  { phrase: 'I am thrilled to apply', better: 'Just say what you’re applying for: “I’m applying for the Summer 2027 … internship.”' },
-  { phrase: 'excited to express my keen interest', better: 'Name the role and one specific reason you picked this firm.' },
+  // Short core phrases: matching is by substring, so "I'm thrilled to apply" is caught too.
+  { phrase: 'thrilled to apply', better: 'Just say what you’re applying for: “I’m applying for the Summer 2027 … internship.”' },
+  { phrase: 'excited to express my', better: 'Name the role and one specific reason you picked this firm.' },
   { phrase: 'passionate about', better: 'Show it instead: name the class, project or site visit that got you interested.' },
   { phrase: 'fast-paced environment', better: 'Describe the real pace, e.g. “weekly design deadlines”.' },
   { phrase: 'hit the ground running', better: 'Say what you can already do on day one, e.g. “draft in Civil 3D”.' },
@@ -23,13 +24,26 @@ export const DEFAULT_BANNED_PHRASES: BannedPhrase[] = [
   { phrase: 'leverage my', better: 'Name the skill and where you used it.' },
   { phrase: 'unique skill set', better: 'Name the specific skill and one place you used it.' },
   { phrase: 'To Whom It May Concern', better: 'Address a person or the team: “Dear Structural Engineering Team,”.' },
-  { phrase: 'I believe I would be a great fit', better: 'Show the fit with one concrete example instead of claiming it.' },
+  { phrase: 'great fit', better: 'Show the fit with one concrete example instead of claiming it.' },
   { phrase: 'ideal candidate', better: 'Let your project and work examples make the case.' },
   { phrase: 'industry leader', better: 'Name a specific project, office or practice area of theirs.' },
   { phrase: 'cutting-edge', better: 'Name the actual method or technology.' },
   { phrase: 'proven track record', better: 'Give one example with its result.' },
   { phrase: 'extensive experience', better: 'Describe the actual project or job; students aren’t expected to have extensive experience.' }
 ]
+
+/** Lowercase, curly quotes made straight, whitespace collapsed: so "I’m" matches "I'm". */
+const normalizePhrase = (s: string) =>
+  s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
+
+/** The banned phrases that appear in `text`. */
+export function findBanned(text: string, banned: BannedPhrase[]): BannedPhrase[] {
+  const hay = normalizePhrase(text)
+  return banned.filter((b) => {
+    const needle = normalizePhrase(b.phrase)
+    return needle !== '' && hay.includes(needle)
+  })
+}
 
 // --- Letter parts ------------------------------------------------------------------------
 
@@ -39,7 +53,7 @@ export const DEFAULT_BANNED_PHRASES: BannedPhrase[] = [
  */
 export function letterBody(text: string): string {
   let body = text.replace(/\r\n?/g, '\n')
-  body = body.replace(/^\s*Dear[^\n]*,[ \t]*\n/i, '')
+  body = body.replace(/^\s*Dear[^\n]*[,:][ \t]*\n/i, '')
   const signOff = /\n\s*(Sincerely|Best regards|Kind regards|Regards|Respectfully|Thank you|Best),?\s*\n[\s\S]*$/i
   body = body.replace(signOff, '')
   return body.trim()
@@ -78,6 +92,10 @@ const STANDARDS: { label: string; pattern: RegExp }[] = [
 const compact = (s: string) => s.toLowerCase().replace(/[\s.\-_/]+/g, '')
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Software names are proper nouns: case-sensitive, whole-word, so "excel at" or "Excellent" don't count. */
+const namesSoftware = (text: string, name: string) =>
+  new RegExp(`(^|[^A-Za-z0-9])${escapeRe(name)}(?![A-Za-z0-9])`).test(text)
+
 /**
  * Software, credentials and standards named in `text` that the student's own material
  * (resume, and later the Experience Bank) never mentions. `alreadyPresent` counts as support
@@ -88,9 +106,7 @@ export function unsupportedTerms(text: string, support: string, alreadyPresent =
   const rawSupport = `${support}\n${alreadyPresent}`
   const found: string[] = []
   for (const name of KNOWN_SOFTWARE) {
-    // Software names are proper nouns; matching case-sensitively avoids "excel at" false hits.
-    const re = new RegExp(`(^|[^A-Za-z0-9])${escapeRe(name)}(?![A-Za-z0-9])`)
-    if (re.test(text) && !compactSupport.includes(compact(name))) found.push(name)
+    if (namesSoftware(text, name) && !compactSupport.includes(compact(name))) found.push(name)
   }
   for (const c of [...CREDENTIALS, ...STANDARDS]) {
     if (c.pattern.test(text) && !c.pattern.test(rawSupport)) found.push(c.label)
@@ -161,7 +177,7 @@ export function firmReferences(body: string, firm: FirmContext): string[] {
 /** A concrete technical artifact: project-type words plus a tool or method the resume backs up. */
 function hasTechnicalArtifact(body: string, resume: string): boolean {
   if (!TECH_WORDS.test(body)) return false
-  const tools = KNOWN_SOFTWARE.filter((name) => body.includes(name) && compact(resume).includes(compact(name)))
+  const tools = KNOWN_SOFTWARE.filter((name) => namesSoftware(body, name) &&compact(resume).includes(compact(name)))
   const standards = STANDARDS.filter((s) => s.pattern.test(body) && s.pattern.test(resume))
   return tools.length > 0 || standards.length > 0 || /\b(lab|capstone|senior design|course project|competition)\b/i.test(body)
 }
@@ -195,8 +211,7 @@ export function checkLetter({ letter, resume, firm, banned }: QualityInput): Gat
   const copied = copiedPassages(body, resume)
   const refs = firmReferences(body, firm)
   const artifact = hasTechnicalArtifact(body, resume)
-  const lower = letter.toLowerCase()
-  const bannedFound = banned.filter((b) => b.phrase.trim() && lower.includes(b.phrase.trim().toLowerCase()))
+  const bannedFound = findBanned(letter, banned)
 
   const lengthOk = n >= BODY_WORDS.min && n <= BODY_WORDS.max
   const ideal = n >= BODY_WORDS.idealMin && n <= BODY_WORDS.idealMax

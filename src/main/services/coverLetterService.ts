@@ -18,7 +18,7 @@ import type {
   SaveLetterInput
 } from '@shared/types'
 import { bannedPhrasesSchema, draftResponseSchema, reviewResponseSchema } from '@shared/schemas'
-import { DEFAULT_BANNED_PHRASES, type BannedPhrase } from '@shared/letterQuality'
+import { copiedPassages, DEFAULT_BANNED_PHRASES, findBanned, type BannedPhrase } from '@shared/letterQuality'
 import { readRaw, writeRaw } from './settingsService'
 import { getDb } from '../db/database'
 import * as ai from './aiService'
@@ -216,6 +216,13 @@ export function saveBannedPhrases(list: BannedPhrase[] | null): BannedPhrase[] {
   return getBannedPhrases()
 }
 
+/** The prompt line forbidding the student's banned phrases, or nothing when the list is empty. */
+function bannedRule(): string {
+  const list = getBannedPhrases()
+  if (!list.length) return ''
+  return `- Never use these phrases (the student's banned list): ${list.map((b) => JSON.stringify(b.phrase)).join(', ')}.\n`
+}
+
 // --- Rough first draft (REQ-CL-02, REQ-CL-04) --------------------------------------
 
 export function generateDraft(opportunityId: string): Promise<DraftResult> {
@@ -244,9 +251,7 @@ Structure (body of 250 to 350 words, four paragraphs, in this order):
 
 Writing guidance:
 - Plain, direct, active sentences in the voice of a capable, curious student. No inflated claims of expertise, no flattery, no clichés.
-- Never use these phrases (the student's banned list): ${getBannedPhrases()
-        .map((b) => `"${b.phrase}"`)
-        .join(', ')}.
+${bannedRule()}- Don't restate the posting's basic requirements (for example "geometry and algebra" or "MS Office") as the student's skills. Show the matching ability through real coursework, projects, field or lab skills from the <resume> instead.
 - Few em dashes and no exclamation points.
 - Mention a specific dossier project only if it is listed in the <dossier>.
 - Start with "Dear ${to.team}," unless the job description names a contact person, then "Dear [their name],". Never "To Whom It May Concern" or "Dear Hiring Manager".
@@ -287,6 +292,12 @@ function locate(content: string, snippet: string): string | null {
   return new RegExp(pattern).exec(content)?.[0] ?? null
 }
 
+/** True when `replacement` repeats resume wording that `original` didn't already contain. */
+function newlyCopied(replacement: string, original: string, resume: string): boolean {
+  const before = copiedPassages(original, resume)
+  return copiedPassages(replacement, resume).some((run) => !before.some((b) => b.includes(run)))
+}
+
 export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
   return once(`review:${opportunityId}`, 'A review of this letter', async () => {
     const opp = getOpportunity(opportunityId)
@@ -305,7 +316,8 @@ export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
 
 ${HONESTY_RULES}
 - A suggestion must never add a skill, tool, credential or experience that is not in the <resume>.
-
+- A replacement must not copy resume bullet points word for word; explain why the experience matters instead.
+${bannedRule()}
 Return 3 to 8 suggestions. Each one:
 - category: "Firm-Specific" (connect to this firm's work, projects or values from the job description or dossier), "Technical Fit" (better showcase relevant resume skills for this role), "Clarity" (concision, structure, grammar) or "Tone" (professional, confident, genuine).
 - original: an exact, contiguous excerpt copied character-for-character from the <letter> (one sentence or phrase). Never paraphrase it.
@@ -323,6 +335,9 @@ ${content}
 </letter>`
     })
 
+    // Suggestions pass the same quality checks as the letter (REQ-CLG-14, 17, 18): nothing
+    // invented, nothing newly copied from the resume, no banned phrases.
+    const banned = getBannedPhrases()
     let dropped = 0
     const seen = new Set<string>()
     const suggestions: LetterSuggestion[] = []
@@ -333,7 +348,9 @@ ${content}
         !original ||
         seen.has(original) ||
         replacement === original.trim() ||
-        unsupportedTerms(replacement, resume, original).length > 0
+        unsupportedTerms(replacement, resume, original).length > 0 ||
+        findBanned(replacement, banned).length > findBanned(original, banned).length ||
+        newlyCopied(replacement, original, resume)
       ) {
         dropped++
         continue
