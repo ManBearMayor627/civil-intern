@@ -222,14 +222,16 @@ Firm Dossier                ┘                                                 
 
 ## 8. Suggested build order
 
+*Steps 4 and 5 and Copy text are now planned in `docs/phase-2-requirements.md`, expanded and in a new order (Phases 3 and 4 there).*
+
 | Step | What | Requirements | Status |
 |---|---|---|---|
 | 1 | **Profile Letter details plus logistics.** Small, and immediately fixes the header, salutation and closing paragraph. | REQ-CLG-01, 06, 07, 11, 23 | ✅ Done, November 28, 2026 |
 | 2 | **Prompt rewrite to the five-component structure, plus the five gates and editable banned phrases.** Biggest quality jump for the effort. | REQ-CLG-08–10, 12–18a | ✅ Done, November 28, 2026 |
 | 3 | **Pre-release review loop, scorecard and rubric categories.** | REQ-CLG-19–22 | ✅ Done, November 28, 2026 |
-| 4 | **Experience Bank with resume pre-fill.** The largest piece; unlocks 4/4 letters. | REQ-CLG-02, 03, 05 | Not started |
-| 5 | **Letter Brief.** | REQ-CLG-04 | Not started |
-| — | **Copy text** button (not yet assigned to a step). | REQ-CLG-24 | Not started |
+| 4 | **Experience Bank with resume pre-fill.** The largest piece; unlocks 4/4 letters. | REQ-CLG-02, 03, 05 | Moved to `docs/phase-2-requirements.md` Phase 3 (Experience and Story Bank) |
+| 5 | **Letter Brief.** | REQ-CLG-04 | Moved to `docs/phase-2-requirements.md` Phase 4 |
+| — | **Copy text** button (not yet assigned to a step). | REQ-CLG-24 | Moved to `docs/phase-2-requirements.md` Phase 4 (REQ-BRF-06) |
 
 ### Decisions made during the build (November 28, 2026)
 
