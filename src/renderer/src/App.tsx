@@ -63,7 +63,7 @@ export function App() {
         Skip to content
       </a>
 
-      <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
+      <aside className="relative flex h-full w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface">
         <div className="flex items-center gap-2 px-5 py-5 text-base font-semibold">
           <HardHat aria-hidden="true" className="size-5 text-primary" />
           CivilIntern
@@ -101,7 +101,7 @@ export function App() {
         </div>
       </aside>
 
-      <main id="main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto focus-visible:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} className="relative h-full min-w-0 flex-1 overflow-y-auto overscroll-contain focus-visible:outline-none">
         <div
           className={cn(
             'mx-auto px-8 py-10',

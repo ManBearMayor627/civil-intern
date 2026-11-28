@@ -30,7 +30,7 @@ export function Onboarding({ onSkip }: { onSkip: () => void }) {
   }
 
   return (
-    <main className="min-h-full bg-surface px-6 py-10">
+    <main className="relative h-full overflow-y-auto overscroll-contain bg-surface px-6 py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-lg font-semibold">

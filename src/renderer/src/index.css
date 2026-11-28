@@ -82,6 +82,12 @@ html[data-text-scale='115'] { font-size: 115%; }
 html[data-text-scale='125'] { font-size: 125%; }
 
 html, body, #root { height: 100%; }
+/* The window itself never scrolls; each view scrolls inside its own region, so the sidebar
+   stays put and there's nothing to scroll into below it. */
+html, body { overflow: hidden; overscroll-behavior: none; }
+/* Contain absolutely positioned descendants (e.g. screen-reader-only labels deep in a long
+   page); otherwise they extend the document and the browser can scroll the whole window. */
+#root { position: relative; overflow: clip; }
 
 body {
   background: var(--background);
