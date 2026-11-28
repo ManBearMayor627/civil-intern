@@ -114,6 +114,56 @@ export function unsupportedTerms(text: string, support: string, alreadyPresent =
   return found
 }
 
+// --- Skills on the resume (REQ-SKL-01–02) ---------------------------------------------
+
+/**
+ * Extra software names recognized when listing the resume's skills. Kept out of Gate 1's list
+ * on purpose: a letter may say "I want to learn HCSS", which must not count as an invented skill.
+ */
+const EXTRA_SOFTWARE = [
+  'QGIS',
+  'RAM',
+  'Rhino',
+  'Grasshopper',
+  'HCSS',
+  'InfoWorks ICM',
+  'SRH-2D',
+  'Google Sheets',
+  'SketchUp',
+  'AutoTURN',
+  'PowerPoint'
+]
+
+const FIELD_METHODS: { label: string; pattern: RegExp }[] = [
+  { label: 'Total station surveying', pattern: /total[- ]station/i },
+  { label: 'GPS / GNSS surveying', pattern: /\bG(PS|NSS)\b/ },
+  { label: 'Drone surveying', pattern: /\b(drone|UAV|UAS)\b/i },
+  { label: 'Slump testing', pattern: /\bslump\b/i },
+  { label: 'Compaction / Proctor testing', pattern: /compaction|proctor/i },
+  { label: 'Sieve analysis', pattern: /\bsieve\b/i },
+  { label: 'Strain gauge testing', pattern: /strain[- ]gauge/i },
+  { label: 'Concrete cylinder testing', pattern: /cylinder (test|break)|compressive strength test/i },
+  { label: 'Atterberg limits', pattern: /atterberg/i }
+]
+
+export interface ResumeSkills {
+  software: string[]
+  standards: string[]
+  methods: string[]
+  credentials: string[]
+}
+
+/** The skills a resume lists, by kind. Plain matching against fixed lists: no AI, no cost. */
+export function resumeSkills(resume: string): ResumeSkills {
+  const credentialLabels = new Set(['PE license', 'EIT certification', 'FE exam', 'OSHA certification', 'LEED credential'])
+  return {
+    software: [...KNOWN_SOFTWARE, ...EXTRA_SOFTWARE].filter((name) => namesSoftware(resume, name)),
+    standards: STANDARDS.filter((s) => s.pattern.test(resume)).map((s) => s.label),
+    methods: FIELD_METHODS.filter((m) => m.pattern.test(resume)).map((m) => m.label),
+    credentials: CREDENTIALS.filter((c) => credentialLabels.has(c.label) && c.pattern.test(resume)).map((c) => c.label)
+  }
+}
+
 // --- Gate 4: resume copying -----------------------------------------------------------
 
 const PARROT_RUN = 8

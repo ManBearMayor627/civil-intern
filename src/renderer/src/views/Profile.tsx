@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { CheckCircle2, CircleDot, Loader2, MapPin, Plus, TriangleAlert, X } from 'lucide-react'
 import type { DocumentRecord, DocumentType, TargetCity, UserProfile } from '@shared/types'
-import { KNOWN_SOFTWARE as SKILL_SUGGESTIONS } from '@shared/types'
+import { resumeSkills, type ResumeSkills } from '@shared/letterQuality'
 import { call, errorMessage } from '@/lib/api'
 import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -159,7 +159,11 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
         </fieldset>
       </Card>
 
-      <SkillsCard skills={profile.skills} status={sections.skills} onSave={(skills) => void persist('skills', { skills })} />
+      <ResumeSkillsCard
+        resume={docs.master_resume?.extractedText ?? null}
+        oldSkills={profile.skills}
+        onClearOld={() => void persist('skills', { skills: [] })}
+      />
     </div>
   )
 }
@@ -582,92 +586,80 @@ function LocationsCard({
 
 // --- Skills ------------------------------------------------------------------------
 
-function SkillsCard({
-  skills,
-  status,
-  onSave
+const SKILL_GROUPS: { key: keyof ResumeSkills; label: string }[] = [
+  { key: 'software', label: 'Software' },
+  { key: 'standards', label: 'Codes and standards' },
+  { key: 'methods', label: 'Field and lab methods' },
+  { key: 'credentials', label: 'Credentials' }
+]
+
+/**
+ * REQ-SKL-01–04: the skills the Master Resume lists, read-only. The resume is the source of
+ * truth, so the old hand-picked list is gone; anything left in it that isn't on the resume is
+ * shown once, then cleared.
+ */
+function ResumeSkillsCard({
+  resume,
+  oldSkills,
+  onClearOld
 }: {
-  skills: string[]
-  status: SaveState
-  onSave: (skills: string[]) => void
+  resume: string | null
+  oldSkills: string[]
+  onClearOld: () => void
 }) {
-  const [input, setInput] = React.useState('')
-  const has = (s: string) => skills.some((x) => x.toLowerCase() === s.toLowerCase())
-
-  const addMany = (raw: string) => {
-    const parts = raw
-      .split(',')
-      .map((s) => s.trim().slice(0, 60))
-      .filter(Boolean)
-    const next = [...skills]
-    for (const p of parts) if (!next.some((x) => x.toLowerCase() === p.toLowerCase())) next.push(p)
-    if (next.length !== skills.length) onSave(next)
-    setInput('')
-  }
-
-  const suggestions = SKILL_SUGGESTIONS.filter((s) => !has(s))
+  const skills = React.useMemo(() => (resume ? resumeSkills(resume) : null), [resume])
+  const found = skills ? SKILL_GROUPS.flatMap((g) => skills[g.key]) : []
+  const lowerResume = resume?.toLowerCase() ?? ''
+  const notOnResume = resume ? oldSkills.filter((s) => !lowerResume.includes(s.toLowerCase())) : []
 
   return (
     <Card aria-labelledby="skills-heading">
       <SectionHeader
         id="skills-heading"
-        title="Technical software & skills"
-        description="List only what you can genuinely use; CivilIntern never adds skills you haven’t listed or that aren’t on your resume. Skills save as soon as you add them."
-        status={status}
-        pending={input.trim() ? 'Not added yet, press Add' : undefined}
+        title="Skills on your resume"
+        description="Read from your Master Resume, which is the source of truth for every letter and check. To change these, update your resume and upload it again."
+        status={IDLE}
       />
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          addMany(input)
-        }}
-      >
-        <div className="min-w-56 flex-1 space-y-2">
-          <Label htmlFor="skill-input">Add a skill</Label>
-          <Input
-            id="skill-input"
-            placeholder="e.g. Civil 3D, HEC-RAS (comma-separated)"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </div>
-        <Button type="submit" variant="secondary" disabled={!input.trim()}>
-          <Plus aria-hidden="true" /> Add
-        </Button>
-      </form>
-
-      {skills.length > 0 ? (
-        <ul aria-label="Your skills" className="mt-5 flex flex-wrap gap-2">
-          {skills.map((s) => (
-            <Chip key={s} label={s} removeLabel={`Remove ${s}`} onRemove={() => onSave(skills.filter((x) => x !== s))} />
-          ))}
-        </ul>
+      {!resume ? (
+        <p className="text-sm text-muted-foreground">Upload your Master Resume to see the skills it lists.</p>
+      ) : found.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          We didn’t find any skills we recognize. Check that your resume has a skills section with software names.
+        </p>
       ) : (
-        <p className="mt-5 text-sm text-muted-foreground">No skills yet.</p>
-      )}
-
-      {suggestions.length > 0 && (
-        <div className="mt-6 space-y-2">
-          <h3 id="skill-suggestions" className="text-sm font-medium">
-            Common civil engineering software
-          </h3>
-          <ul aria-labelledby="skill-suggestions" className="flex flex-wrap gap-2">
-            {suggestions.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  onClick={() => addMany(s)}
-                  aria-label={`Add ${s}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-3 py-1 text-xs text-foreground hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <Plus aria-hidden="true" className="size-3" />
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-4">
+          {SKILL_GROUPS.filter((g) => skills && skills[g.key].length > 0).map((g) => (
+            <div key={g.key} className="space-y-2">
+              <h3 id={`skills-${g.key}`} className="text-sm font-medium">
+                {g.label}
+              </h3>
+              <ul aria-labelledby={`skills-${g.key}`} className="flex flex-wrap gap-2">
+                {skills?.[g.key].map((s) => (
+                  <li key={s} className="rounded-full bg-primary-soft px-3 py-1 text-sm text-primary-soft-foreground">
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">
+            Only names CivilIntern recognizes are listed. Something missing? It still counts in your letters if it’s on your resume.
+          </p>
         </div>
+      )}
+      {notOnResume.length > 0 && (
+        <Alert tone="warning" className="mt-4">
+          <TriangleAlert aria-hidden="true" />
+          <div className="flex-1 space-y-2">
+            <p>
+              <strong>Not on your resume:</strong> {notOnResume.join(', ')}. You added these to your skills list before. Skills
+              now come from your resume, so add them there if they’re real.
+            </p>
+            <Button size="sm" variant="secondary" onClick={onClearOld}>
+              Got it
+            </Button>
+          </div>
+        </Alert>
       )}
     </Card>
   )
