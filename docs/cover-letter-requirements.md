@@ -57,7 +57,7 @@ Captured in a new **Letter details** section on the Profile page. Fields already
 | Full name *(existing)* | Required | Header, sign-off | |
 | Email *(existing)* | Required | Header | |
 | Phone *(existing)* | Recommended | Header | |
-| Home city and state | Recommended | Header; can support the hook ("grew up in…") | e.g. "Burlington, VT" |
+| Home city and state | Recommended | Header; can support the hook ("grew up in…") | e.g. "Columbus, OH" |
 | University *(existing)* | Required | Opening Hook | |
 | Major | Required | Opening Hook | Default "Civil Engineering"; editable (e.g. Civil and Environmental). |
 | Academic standing | Required | Opening Hook | Freshman, Sophomore, Junior, Senior, Graduate, as of the internship summer. |
@@ -68,7 +68,7 @@ Captured in a new **Letter details** section on the Profile page. Fields already
 | Driver's license and own transportation | Optional | Logistics and Close | Mentioned when the posting asks for it or says "site visits". |
 | Comfortable with fieldwork and site visits | Optional | Logistics and Close | Mentioned for field-heavy roles (Geotech, CM, Survey). |
 | Work authorization | Optional | Logistics and Close | Mentioned only when the posting raises it. |
-| Preferred sign-off name | Optional | Sign-off | e.g. "Rob Adams". |
+| Preferred sign-off name | Optional | Sign-off | e.g. "Alex Rivera" instead of "Alexander Rivera". |
 
 ### 3.2 Experience Bank (new; the heart of the upgrade)
 
