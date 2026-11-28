@@ -22,7 +22,9 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * Returns credentials and software named in `text` that neither the resume nor
  * `alreadyPresent` (e.g. the snippet a suggestion replaces) mentions.
  */
-export function unsupportedTerms(text: string, resume: string, alreadyPresent = ''): string[] {
+export function unsupportedTerms(rawText: string, resume: string, alreadyPresent = ''): string[] {
+  // "[Add: ...]" placeholders tell the student what to add; they aren't claims.
+  const text = rawText.replace(/\[Add:[^\]]*\]/g, ' ')
   const support = compact(`${resume} ${alreadyPresent}`)
   const supportRaw = `${resume}\n${alreadyPresent}`
   const found: string[] = []

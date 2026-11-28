@@ -45,7 +45,7 @@ const api: CivilInternApi = {
     list: () => ipcRenderer.invoke(IPC.coverLettersList),
     get: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGet, opportunityId),
     save: (input) => ipcRenderer.invoke(IPC.coverLettersSave, input),
-    generateDraft: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGenerateDraft, opportunityId),
+    generateDraft: (opportunityId, options) => ipcRenderer.invoke(IPC.coverLettersGenerateDraft, opportunityId, options ?? {}),
     review: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersReview, opportunityId),
     export: (opportunityId, format) => ipcRenderer.invoke(IPC.coverLettersExport, opportunityId, format)
   },

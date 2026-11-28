@@ -9,6 +9,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import type {
   CoverLetter,
   CoverLetterSummary,
+  DraftOptions,
   DraftResult,
   ExportFormat,
   ExportResult,
@@ -119,7 +120,24 @@ const UNTRUSTED =
 const HONESTY_RULES = `Honesty rules (these override everything else):
 - Use only experience, projects, coursework, skills, software, certifications, GPA and awards that appear in the <resume>. Never invent or embellish any of them.
 - If the job asks for something the resume doesn't show, do not claim it. You may express genuine interest in learning it.
-- Facts about the firm may come only from the <job_description> or <dossier>.`
+- Facts about the firm may come only from the <job_description> or <dossier>.
+- Never invent numbers, results, names or details. Where the letter would be stronger with a detail the resume doesn't give (a number, an outcome, a tool version, a contact's name), leave a fill-in placeholder for the student instead, written exactly as [Add: short instruction], for example "surveyed [Add: how many sites you surveyed] sites" or "which [Add: one result of the project, such as a cost or time saved]". Use at most 4 placeholders, only where they add real value.`
+
+/**
+ * Structure for civil engineering cover letters, following ASCE's "7 Tips for Writing a Civil
+ * Engineering Cover Letter That Stands Out" (Stephanie Slocum, PE) and engineering career
+ * center guides (Penn State, Carnegie Mellon, Cornell, Utah State).
+ */
+const FRAMEWORK = `Civil engineering cover letter framework (ASCE career guidance and engineering career centers):
+- One page: a greeting, exactly 4 paragraphs, and a sign-off, about 250-350 words. Separate paragraphs with a blank line.
+- Greeting: "Dear <name>," only if the <job_description> names a contact; otherwise "Dear Hiring Manager,". Never "To whom it may concern".
+- Paragraph 1, the hook: open with one specific sentence that connects a real highlight from the resume to what this firm does, then name the exact role. Never open with "I am writing to apply" or "My name is".
+- Paragraph 2, qualifications with evidence: pick the 2-3 listed requirements the resume best supports, use the posting's exact wording for them (applicant-tracking systems match keywords), and back each with a concrete resume item. Include numbers (counts, sizes, budgets, hours) when the resume has them; otherwise use an [Add: ...] placeholder rather than a vague claim.
+- Paragraph 3, research and fit: name one specific project from the <dossier> (only if one is listed) or a specific detail from the job description, and say why that work interests the student, tied to their sub-discipline and coursework.
+- Paragraph 4, closing: one sentence restating the 2-3 strongest qualifications, a thank-you, and a courteous follow-up line such as welcoming the chance to discuss the role.
+- End with "Sincerely," and the student's name on the next line. No addresses, date or header (the app adds them).
+- Write about what the student offers the firm, not what the student wants. Avoid clichés ("team player", "hard-working", "detail-oriented", "passionate about", "fast learner") and don't start most sentences with "I".
+- Add to the resume rather than repeating it line by line.`
 
 function opportunityContext(opp: Opportunity): string {
   const parts = [`Role: ${opp.roleTitle}`, `Company: ${opp.companyName}`]
@@ -142,7 +160,7 @@ function opportunityContext(opp: Opportunity): string {
 
 // --- Rough first draft (REQ-CL-02, REQ-CL-04) --------------------------------------
 
-export function generateDraft(opportunityId: string): Promise<DraftResult> {
+export function generateDraft(opportunityId: string, options: DraftOptions = {}): Promise<DraftResult> {
   return once(`draft:${opportunityId}`, 'A draft for this letter', async () => {
     const opp = getOpportunity(opportunityId)
     const resume = requireResume()
@@ -156,15 +174,11 @@ export function generateDraft(opportunityId: string): Promise<DraftResult> {
 
 ${HONESTY_RULES}
 
-Writing guidance:
-- 250 to 380 words, 3 or 4 body paragraphs, plain and specific, no clichés or flattery.
-- Connect two or three real resume items to what this firm does. Mention a specific dossier project only if it is listed in the <dossier>.
-- Start with "Dear Hiring Manager," (or a named contact only if the job description gives one) and end with "Sincerely," followed by the student's name on the next line.
-- Don't include addresses, a date or a header; the app adds those.
-- Separate paragraphs with a blank line.${style ? '\n- Match the voice and tone of the <style_sample>, but take no facts from it.' : ''}`,
+${FRAMEWORK}
+- ${options.bullets ? 'Write paragraph 2 as a one-line lead-in followed by 2-4 bullet points, each starting with "- ".' : 'Write paragraph 2 as prose (no bullet points).'}${style ? '\n- Match the voice and tone of the <style_sample>, but take no facts from it.' : ''}`,
       prompt: `${opportunityContext(opp)}
 
-Student's name: ${profile.fullName || '[Your Name]'}
+Student's name: ${profile.fullName || '[Add: your name]'}
 
 <resume>
 ${clip(resume, 30_000)}
@@ -210,7 +224,12 @@ export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
       system: `You are an editor helping a civil engineering student tailor an internship cover letter. ${UNTRUSTED}
 
 ${HONESTY_RULES}
-- A suggestion must never add a skill, tool, credential or experience that is not in the <resume>.
+- A suggestion must never add a skill, tool, credential or experience that is not in the <resume>. A replacement may contain [Add: ...] placeholders where the student needs to supply a detail.
+
+Judge the letter against this framework:
+${FRAMEWORK}
+
+Prioritize, in order: a weak or generic opening; a qualification claimed without evidence (suggest the evidence from the resume, or an [Add: ...] placeholder); no firm-specific research; listed requirements the resume supports but the letter doesn't mention, using the posting's wording; clichés; a missing courteous closing or follow-up line.
 
 Return 3 to 8 suggestions. Each one:
 - category: "Firm-Specific" (connect to this firm's work, projects or values from the job description or dossier), "Technical Fit" (better showcase relevant resume skills for this role), "Clarity" (concision, structure, grammar) or "Tone" (professional, confident, genuine).

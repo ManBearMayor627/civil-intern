@@ -6,6 +6,7 @@ import type { AppError, Result } from '@shared/types'
 import {
   appSettingsPatchSchema,
   discoveryInputSchema,
+  draftOptionsSchema,
   exportFormatSchema,
   saveLetterSchema,
   discoveryKeySchema,
@@ -118,7 +119,9 @@ export function registerIpcHandlers(): void {
   handle(IPC.coverLettersList, () => letters.listLetters())
   handle(IPC.coverLettersGet, (_e, id) => letters.getLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersSave, (_e, input) => letters.saveLetter(saveLetterSchema.parse(input)))
-  handle(IPC.coverLettersGenerateDraft, (_e, id) => letters.generateDraft(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersGenerateDraft, (_e, id, options) =>
+    letters.generateDraft(opportunityIdSchema.parse(id), draftOptionsSchema.parse(options ?? {}))
+  )
   handle(IPC.coverLettersReview, (_e, id) => letters.reviewLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersExport, (e, id, format) =>
     letters.exportLetter(

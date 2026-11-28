@@ -6,6 +6,7 @@ import * as React from 'react'
 import type {
   CoverLetter,
   DiscoveryInput,
+  DraftOptions,
   DiscoveryRun,
   DraftResult,
   ManualImportInput,
@@ -177,8 +178,8 @@ export function storeSavedLetter(letter: CoverLetter): void {
   putLetter(letter.opportunityId, letter, false)
 }
 
-export function generateDraft(id: string): Promise<boolean> {
-  return runTask(taskKeys.draft(id), () => call(window.api.coverLetters.generateDraft(id)), (r) => {
+export function generateDraft(id: string, options: DraftOptions = {}): Promise<boolean> {
+  return runTask(taskKeys.draft(id), () => call(window.api.coverLetters.generateDraft(id, options)), (r) => {
     putLetter(id, r.letter, true)
     set({ lastDraft: { ...state.lastDraft, [id]: r } })
     void refreshOpportunity(id)

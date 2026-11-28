@@ -231,6 +231,8 @@ export const saveLetterSchema = z
 
 export const exportFormatSchema = z.enum(['docx', 'pdf'])
 
+export const draftOptionsSchema = z.object({ bullets: z.boolean().optional() }).strict()
+
 /** AI: the rough first draft (REQ-CL-02). */
 export const draftResponseSchema = z.object({
   letter: z.string().trim().min(200, 'The letter is too short.').max(8000)

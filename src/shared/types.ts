@@ -381,6 +381,14 @@ export interface CoverLetterSummary {
   updatedAt: string
 }
 
+/** Fill-in placeholder the AI leaves where the resume can't support a detail, e.g. "[Add: number of sites surveyed]". */
+export const PLACEHOLDER_PATTERN = /\[Add:[^\]]*\]/g
+
+export interface DraftOptions {
+  /** Present the qualifications paragraph as 2-4 bullet points (ASCE tip 6). */
+  bullets?: boolean
+}
+
 export interface DraftResult {
   letter: CoverLetter
   /** Credentials or software named in the draft that the Master Resume doesn't mention. */
@@ -469,7 +477,7 @@ export interface CivilInternApi {
     /** Autosave (REQ-CL-06). Creates the letter on first save. */
     save(input: SaveLetterInput): Promise<Result<CoverLetter>>
     /** Rough first draft from the Master Resume and Firm Dossier (REQ-CL-02). */
-    generateDraft(opportunityId: string): Promise<Result<DraftResult>>
+    generateDraft(opportunityId: string, options?: DraftOptions): Promise<Result<DraftResult>>
     /** Structured edit suggestions for the saved letter text (REQ-CL-03). */
     review(opportunityId: string): Promise<Result<ReviewResult>>
     /** Writes a business letter and opens the OS save dialog (REQ-CL-07). */

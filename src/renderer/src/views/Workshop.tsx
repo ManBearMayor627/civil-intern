@@ -3,6 +3,10 @@ import {
   Check,
   CheckCircle2,
   CircleDot,
+  Circle,
+  Info,
+  ListChecks,
+  TextCursorInput,
   Download,
   FileText,
   Loader2,
@@ -19,7 +23,8 @@ import type { CoverLetter, ExportFormat, LetterSuggestion, Opportunity, Suggesti
 import { SUGGESTION_CATEGORIES } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
-import { formatTime } from '@/lib/utils'
+import { cn, formatTime } from '@/lib/utils'
+import { checkLetter, findPlaceholders, type LetterCheck } from '@/lib/letter-checks'
 import {
   clearTask,
   dismissDraftNotice,
@@ -34,7 +39,7 @@ import {
 } from '@/lib/discover-store'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardDescription, CardTitle, Label, Textarea } from '@/components/ui/primitives'
-import { ConfirmDialog, SelectField } from '@/components/ui/radix'
+import { CheckboxField, ConfirmDialog, SelectField } from '@/components/ui/radix'
 import { Elapsed, ListingBadge, SkeletonCards } from '@/components/research'
 
 type Nav = (view: 'profile' | 'discover') => void
@@ -120,6 +125,15 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
   const [save, setSave] = React.useState<SaveState>({ kind: 'idle' })
   const [confirmReplace, setConfirmReplace] = React.useState(false)
   const [announcement, setAnnouncement] = React.useState('')
+  const [bullets, setBullets] = React.useState(false)
+  const [pendingExport, setPendingExport] = React.useState<ExportFormat | null>(null)
+  const [resume, setResume] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    call(window.api.documents.list())
+      .then((docs) => setResume(docs.find((d) => d.type === 'master_resume')?.extractedText ?? null))
+      .catch(() => setResume(null))
+  }, [])
   const [exportState, setExportState] = React.useState<{ busy: ExportFormat | null; message: string | null; error: string | null }>({
     busy: null,
     message: null,
@@ -180,7 +194,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
   const startDraft = async () => {
     clearTask(taskKeys.draft(opp.id))
     await flush()
-    void generateDraft(opp.id)
+    void generateDraft(opp.id, { bullets })
   }
   const startReview = async () => {
     clearTask(taskKeys.review(opp.id))
@@ -218,8 +232,25 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
     document.execCommand(cmd)
   }
 
+  /** Selects the next "[Add: …]" placeholder after the cursor (wrapping around). */
+  const nextPlaceholder = () => {
+    const ta = textareaRef.current
+    if (!ta) return
+    const all = findPlaceholders(ta.value)
+    if (!all.length) return
+    const next = all.find((p) => p.start >= ta.selectionEnd) ?? all[0]
+    ta.focus()
+    ta.setSelectionRange(next.start, next.end)
+    setAnnouncement(`Selected placeholder: ${next.text.slice(6, -1).trim()}. Type to replace it.`)
+  }
+
   // --- Export (REQ-CL-07) -----------------------------------------------------------
-  const exportAs = async (format: ExportFormat) => {
+  const exportAs = async (format: ExportFormat, confirmed = false) => {
+    const holes = findPlaceholders(textareaRef.current?.value ?? content).length
+    if (holes > 0 && !confirmed) {
+      setPendingExport(format)
+      return
+    }
     setExportState({ busy: format, message: null, error: null })
     try {
       await flush()
@@ -235,6 +266,8 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
   const hasText = content.trim().length > 0
   const draftInfo = lastDraft[opp.id]
   const suggestions = letter?.suggestions ?? []
+  const placeholderCount = findPlaceholders(content).length
+  const checks = hasText ? checkLetter(content, opp, resume) : []
 
   return (
     <div className="space-y-4">
@@ -254,6 +287,12 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
           {drafting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <WandSparkles aria-hidden="true" />}
           {drafting ? 'Writing draft…' : 'Generate Rough First Draft'}
         </Button>
+        <CheckboxField
+          id="draft-bullets"
+          label="Bullet points for qualifications"
+          checked={bullets}
+          onCheckedChange={setBullets}
+        />
         <Button
           variant="secondary"
           onClick={() => void startReview()}
@@ -300,6 +339,13 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
                 Read every sentence, check that everything is true, and rewrite anything that doesn’t sound like you.
                 Hiring managers can tell when a letter is generic.
               </p>
+              {placeholderCount > 0 && (
+                <p>
+                  <strong>Fill in the blanks:</strong> wherever your resume didn’t have a detail, the draft leaves an{' '}
+                  <code className="rounded bg-background/60 px-1">[Add: …]</code> placeholder instead of guessing. Use{' '}
+                  <strong>Next placeholder</strong> below the editor to jump to each one.
+                </p>
+              )}
               {draftInfo.unsupportedTerms.length > 0 && (
                 <p>
                   <strong>Check these:</strong> the draft mentions {draftInfo.unsupportedTerms.join(', ')}, which{' '}
@@ -355,13 +401,25 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
                 <Button variant="ghost" size="sm" onClick={() => undoRedo('redo')} aria-label="Redo (Ctrl+Y)">
                   <Redo2 aria-hidden="true" /> Redo
                 </Button>
-                <span className="ml-auto">{words(content).toLocaleString()} words · aim for 250–400</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={nextPlaceholder}
+                  disabled={placeholderCount === 0}
+                  className={cn(placeholderCount > 0 && 'text-warning')}
+                >
+                  <TextCursorInput aria-hidden="true" />
+                  {placeholderCount > 0 ? `Next placeholder (${placeholderCount})` : 'No placeholders'}
+                </Button>
+                <span className="ml-auto">{words(content).toLocaleString()} words · aim for 250–350</span>
               </div>
             </>
           )}
         </Card>
 
-        <SuggestionsPanel
+        <div className="space-y-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          {checks.length > 0 && <FrameworkChecklist checks={checks} />}
+          <SuggestionsPanel
           letter={letter}
           content={content}
           suggestions={suggestions}
@@ -372,7 +430,8 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
           onDismiss={dismiss}
           onRetry={() => void startReview()}
           onProfile={() => onNavigate('profile')}
-        />
+          />
+        </div>
       </div>
 
       <p className="sr-only" aria-live="polite">
@@ -387,6 +446,19 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
         confirmLabel="Replace with new draft"
         destructive
         onConfirm={() => void startDraft()}
+      />
+
+      <ConfirmDialog
+        open={pendingExport !== null}
+        onOpenChange={(open) => !open && setPendingExport(null)}
+        title="Your letter still has placeholders"
+        description={`There ${placeholderCount === 1 ? 'is 1 [Add: …] placeholder' : `are ${placeholderCount} [Add: …] placeholders`} left in the letter. Fill them in or delete them before sending. Export anyway?`}
+        confirmLabel="Export anyway"
+        onConfirm={() => {
+          const format = pendingExport
+          setPendingExport(null)
+          if (format) void exportAs(format, true)
+        }}
       />
     </div>
   )
@@ -503,7 +575,7 @@ function SuggestionsPanel({
   const shown = open.filter((v) => filter === 'All' || v.s.category === filter)
 
   return (
-    <Card aria-labelledby="suggestions-heading" aria-busy={reviewing} className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+    <Card aria-labelledby="suggestions-heading" aria-busy={reviewing}>
       <div className="mb-3 space-y-1">
         <CardTitle id="suggestions-heading" className="flex items-center gap-2 text-base">
           <Sparkles aria-hidden="true" className="size-4 text-primary" /> Review suggestions
@@ -598,6 +670,45 @@ function SuggestionsPanel({
           )}
         </div>
       )}
+    </Card>
+  )
+}
+
+// --- Framework checklist (ASCE + engineering career centers) ------------------------
+
+function FrameworkChecklist({ checks }: { checks: LetterCheck[] }) {
+  const done = checks.filter((c) => c.status === 'ok').length
+  return (
+    <Card aria-labelledby="checklist-heading">
+      <div className="mb-3 space-y-1">
+        <CardTitle id="checklist-heading" className="flex items-center gap-2 text-base">
+          <ListChecks aria-hidden="true" className="size-4 text-primary" /> Letter checklist
+          <Badge tone={done === checks.length ? 'success' : 'neutral'}>
+            {done}/{checks.length}
+          </Badge>
+        </CardTitle>
+        <CardDescription>
+          Based on ASCE’s civil engineering cover letter tips and engineering career center guides. Updates as you type.
+        </CardDescription>
+      </div>
+      <ul className="space-y-2.5">
+        {checks.map((c) => (
+          <li key={c.id} className="flex gap-2 text-sm">
+            {c.status === 'ok' ? (
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+            ) : c.status === 'info' ? (
+              <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+            ) : (
+              <Circle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+            )}
+            <span>
+              <span className="font-medium">{c.label}</span>
+              <span className="sr-only">{c.status === 'ok' ? ': done.' : c.status === 'info' ? ': could be better.' : ': needs work.'}</span>
+              {c.status !== 'ok' && <span className="block text-muted-foreground">{c.detail}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }
