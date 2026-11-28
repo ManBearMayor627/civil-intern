@@ -4,7 +4,7 @@ import type { AIProviderId, ProviderInput } from '@shared/types'
 import { DEFAULT_TASK_MODELS, isModelFamily } from '@shared/models'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
-import { providerMeta } from '@/lib/providers'
+import { guessKeyProvider, providerMeta } from '@/lib/providers'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Input, Label } from '@/components/ui/primitives'
 
@@ -163,6 +163,18 @@ export function ProviderForm({
         <p id={`${id}-key-help`} className="text-xs text-muted-foreground">
           Encrypted with your operating system’s secure storage and kept only on this computer.
         </p>
+        {(() => {
+          const looksLike = provider === 'custom' ? null : guessKeyProvider(apiKey)
+          return looksLike && looksLike !== provider ? (
+            <Alert tone="warning">
+              <TriangleAlert aria-hidden="true" />
+              <span>
+                This looks like a <strong>{providerMeta(looksLike).name}</strong> key, not a {meta.name} key. Check you
+                copied the right one, or go back and choose {providerMeta(looksLike).name}.
+              </span>
+            </Alert>
+          ) : null
+        })()}
       </div>
 
       {provider === 'custom' ? (

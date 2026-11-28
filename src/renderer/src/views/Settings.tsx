@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckCircle2, Circle } from 'lucide-react'
+import { BookOpen, CheckCircle2, Circle } from 'lucide-react'
 import type { AIProviderId, TextScale, ThemePreference } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
@@ -7,11 +7,12 @@ import { PROVIDERS } from '@/lib/providers'
 import { RadioCards, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
 import { Alert, Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/primitives'
 import { ProviderForm } from '@/components/ProviderForm'
+import { Button } from '@/components/ui/button'
 import { TaskModelsCard } from '@/components/TaskModelsCard'
 import { ExternalLink } from '@/components/ExternalLink'
 import { getIntroMode, setIntroMode, type IntroMode } from '@/components/Splash'
 
-export function SettingsView() {
+export function SettingsView({ onOpenSetupGuide }: { onOpenSetupGuide?: () => void } = {}) {
   const { settings, updateSettings, aiConfig } = useApp()
   const [tab, setTab] = React.useState<AIProviderId>(aiConfig.activeProvider ?? 'anthropic')
   const [error, setError] = React.useState<string | null>(null)
@@ -105,6 +106,13 @@ export function SettingsView() {
             Save a key for each provider you want to use. Keys are stored separately, so you can switch without
             re-entering them. Choose which one CivilIntern uses under <strong>Your AI provider and models</strong> below.
           </CardDescription>
+          {onOpenSetupGuide && (
+            <div className="pt-2">
+              <Button variant="accent" onClick={onOpenSetupGuide}>
+                <BookOpen aria-hidden="true" /> Open setup guide
+              </Button>
+            </div>
+          )}
         </CardHeader>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as AIProviderId)}>

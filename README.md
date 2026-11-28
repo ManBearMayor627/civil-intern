@@ -13,6 +13,8 @@
   <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe"><strong>⬇ Download for Windows</strong></a>
   <br>
   <sub>Windows 10 or 11 · <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest">release notes</a></sub>
+  <br>
+  <sub>⚠ Windows may say <strong>"Windows protected your PC"</strong> because the app isn't code-signed yet. That's expected: click <strong>More info</strong>, then <strong>Run anyway</strong>. <a href="#download-and-install-windows">Details</a></sub>
 </p>
 
 ---
@@ -26,6 +28,8 @@
 - **Fit check.** Compares your resume with a posting: a Strong, Moderate or Stretch match, your matching strengths, missing keywords, and what to emphasize.
 - **Cover letter workshop.** Generates a rough first draft from your resume, then suggests edits by category (Firm-Specific, Technical Fit, Clarity, Tone) that you accept or dismiss. Export to Word (`.docx`) or PDF.
 - **My Applications.** A Kanban board or sortable table with deadline warnings, filters, and notes.
+- **Sub-disciplines guide.** Not sure what Geotechnical or Site Civil actually involves? A page for each field explains the work, what interns do, the software you'll use, and who hires.
+- **Live search progress.** See each step of a search as it happens: searching, reading results, checking links, finding employer pages.
 
 CivilIntern never invents experience, coursework, GPAs, certifications, or software you don't list on your resume, and it flags anything in a draft that your resume doesn't support.
 
@@ -33,7 +37,7 @@ CivilIntern never invents experience, coursework, GPAs, certifications, or softw
 
 1. [**Download CivilIntern-Setup.exe**](https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe). This link always gets the newest version.
 2. Open the file you downloaded.
-3. Windows may show **"Windows protected your PC"**, because the app isn't code-signed yet. Click **More info**, then **Run anyway**.
+3. Windows may show **"Windows protected your PC"**. This appears for any app that hasn't paid for a code-signing certificate yet; it doesn't mean anything is wrong. Click **More info**, then **Run anyway**. (Your browser may also ask whether to keep the download; choose **Keep**.)
 4. Follow the installer. You can choose the install folder.
 5. Open **CivilIntern** from the desktop shortcut or the Start menu.
 
@@ -45,7 +49,7 @@ There's no prebuilt Mac download yet. You can build it yourself on a Mac; see [B
 
 ## First run: connect an AI provider
 
-CivilIntern uses your own AI API key ("bring your own key"). On first launch, pick a provider, paste a key, and click **Test Connection**.
+CivilIntern uses your own AI API key ("bring your own key"). On first launch, a short guided setup helps you pick a provider (Google Gemini is the cheapest place to start), get a key, and click **Test Connection**. It takes about 5 minutes.
 
 **You don't need a ChatGPT, Claude or Gemini subscription.** Those are chat plans; CivilIntern uses an *API key*, a separate pay-as-you-go account. You load a small amount of prepaid credit (or turn on billing) and each AI action costs a few cents. For most students, **$25 covers a whole internship search season**.
 

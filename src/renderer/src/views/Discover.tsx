@@ -3,6 +3,7 @@ import {
   Bookmark,
   BookmarkCheck,
   CalendarClock,
+  CheckCircle2,
   ChevronRight,
   FileInput,
   FileSearch,
@@ -15,8 +16,8 @@ import {
   TriangleAlert,
   UserRound
 } from 'lucide-react'
-import type { DiscoveredItem, DiscoveryRun, ManualImportInput, Opportunity, SubDiscipline, UserProfile } from '@shared/types'
-import { SUB_DISCIPLINES } from '@shared/types'
+import type { DiscoveredItem, DiscoveryProgress, DiscoveryRun, DiscoveryStep, ManualImportInput, Opportunity, SubDiscipline, UserProfile } from '@shared/types'
+import { DISCOVERY_STEPS, SUB_DISCIPLINES } from '@shared/types'
 import { DisciplinePicker } from '@/components/DisciplinePicker'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
@@ -136,7 +137,7 @@ function SearchTab({
   onManual: () => void
 }) {
   const { aiConfig } = useApp()
-  const { lastRun, tasks } = useDiscoverState()
+  const { lastRun, tasks, discoveryProgress } = useDiscoverState()
   const task = tasks[taskKeys.discovery]
   const running = task?.status === 'running'
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
@@ -286,13 +287,7 @@ function SearchTab({
           Search results
         </h2>
         <div aria-live="polite" className="space-y-4">
-          {running && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              Searching the web for postings and firms… This usually takes 1–3 minutes. You can switch tabs while you
-              wait. <Elapsed startedAt={task.startedAt} />
-            </p>
-          )}
+          {running && <SearchProgress progress={discoveryProgress} startedAt={task.startedAt} />}
           {task?.status === 'error' && (
             <Alert tone="danger">
               <TriangleAlert aria-hidden="true" />
@@ -726,5 +721,66 @@ function SavedTab({
         )
       })}
     </ul>
+  )
+}
+
+const STEP_INFO: Record<DiscoveryStep, { label: string; hint: string }> = {
+  searching: { label: 'Searching the web', hint: 'The longest step, usually a few minutes.' },
+  reading: { label: 'Reading the results', hint: 'Pulling out postings, firms and requirements.' },
+  checking: { label: 'Checking every link', hint: 'Opening each page to make sure it works and is still open.' },
+  employer: { label: 'Finding employer career pages', hint: 'Swapping job-board links for the firm’s own listing.' }
+}
+
+/** Live checklist of the search's steps, fed by progress events from Main. */
+function SearchProgress({
+  progress,
+  startedAt
+}: {
+  progress: (DiscoveryProgress & { stepStartedAt: number }) | null
+  startedAt: number
+}) {
+  const current = progress ? DISCOVERY_STEPS.indexOf(progress.step) : 0
+  return (
+    <div className="rounded-xl border border-border bg-surface p-5">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-display text-lg font-semibold">Searching for internships</p>
+        <p className="text-sm text-muted-foreground">
+          Total <Elapsed startedAt={startedAt} /> · usually 5–10 minutes. You can switch tabs while you wait.
+        </p>
+      </div>
+      <ol className="space-y-3">
+        {DISCOVERY_STEPS.map((step, i) => {
+          const info = STEP_INFO[step]
+          const state = i < current ? 'done' : i === current ? 'active' : 'todo'
+          return (
+            <li key={step} className="flex gap-3" aria-current={state === 'active' ? 'step' : undefined}>
+              <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center">
+                {state === 'done' ? (
+                  <CheckCircle2 className="size-5 text-success" />
+                ) : state === 'active' ? (
+                  <Loader2 className="size-5 animate-spin text-accent" />
+                ) : (
+                  <span className="size-3 rounded-full border-2 border-input" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className={state === 'todo' ? 'text-muted-foreground' : 'font-medium'}>
+                  {info.label}
+                  <span className="sr-only">{state === 'done' ? ' (done)' : state === 'active' ? ' (in progress)' : ''}</span>
+                  {state === 'active' && progress && (
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                      <Elapsed startedAt={progress.stepStartedAt} />
+                    </span>
+                  )}
+                </p>
+                {state === 'active' && (
+                  <p className="text-sm text-muted-foreground">{progress?.detail ?? info.hint}</p>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }

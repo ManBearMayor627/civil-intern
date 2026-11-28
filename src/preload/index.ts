@@ -30,7 +30,12 @@ const api: CivilInternApi = {
   discovery: {
     run: (input) => ipcRenderer.invoke(IPC.discoveryRun, input),
     getLast: () => ipcRenderer.invoke(IPC.discoveryGetLast),
-    save: (key) => ipcRenderer.invoke(IPC.discoverySave, key)
+    save: (key) => ipcRenderer.invoke(IPC.discoverySave, key),
+    onProgress: (listener) => {
+      const handler = (_e: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
+      ipcRenderer.on(IPC.discoveryProgress, handler)
+      return () => ipcRenderer.removeListener(IPC.discoveryProgress, handler)
+    }
   },
   opportunities: {
     list: () => ipcRenderer.invoke(IPC.opportunitiesList),

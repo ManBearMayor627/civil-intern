@@ -339,6 +339,17 @@ export interface DiscoveredItem {
   savedOpportunityId: string | null
 }
 
+/** The stages of a discovery search, in order, for the live progress list. */
+export const DISCOVERY_STEPS = ['searching', 'reading', 'checking', 'employer'] as const
+export type DiscoveryStep = (typeof DISCOVERY_STEPS)[number]
+
+/** Pushed from Main while a discovery search runs; null when it ends. */
+export interface DiscoveryProgress {
+  step: DiscoveryStep
+  /** One line about what this step found or is doing, e.g. "Found 9 postings and 6 firms". */
+  detail: string | null
+}
+
 export interface DiscoveryRun {
   input: DiscoveryInput
   items: DiscoveredItem[]
@@ -466,6 +477,8 @@ export interface CivilInternApi {
     getLast(): Promise<Result<DiscoveryRun | null>>
     /** Saves a discovered result as an opportunity. */
     save(key: string): Promise<Result<Opportunity>>
+    /** Listens for live progress of a running search; returns a function that stops listening. */
+    onProgress(listener: (progress: DiscoveryProgress | null) => void): () => void
   }
   opportunities: {
     list(): Promise<Result<Opportunity[]>>

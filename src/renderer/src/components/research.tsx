@@ -212,7 +212,9 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
 }
 
 /** Collapsible list of the pages the web search actually returned. */
-export function SourceList({ sources, label = 'Sources from the web search' }: { sources: SourceLink[]; label?: string }) {
+export function SourceList({ sources: all, label = 'Sources from the web search' }: { sources: SourceLink[]; label?: string }) {
+  // A search can return the same page more than once; list each page once.
+  const sources = all.filter((s, i) => all.findIndex((x) => x.url === s.url) === i)
   if (sources.length === 0) return null
   return (
     <details className="group rounded-lg border border-border">

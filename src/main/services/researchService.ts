@@ -32,6 +32,7 @@ import * as ai from './aiService'
 import { AppFailure } from './errors'
 import { once } from './inflight'
 import { checkLink, checkLinks, JOB_BOARD_HOSTS } from './linkCheck'
+import { sendDiscoveryProgress } from './progress'
 import * as store from './opportunityService'
 import { getDocument } from './profileService'
 import { getActiveProvider } from './settingsService'
@@ -136,11 +137,23 @@ Use web search to find real, current information. Report only what the search re
 
 export async function runDiscovery(input: DiscoveryInput): Promise<DiscoveryRun> {
   return once('discovery', 'A discovery search', async () => {
+    try {
+      return await discover(input)
+    } finally {
+      sendDiscoveryProgress(null)
+    }
+  })
+}
+
+async function discover(input: DiscoveryInput): Promise<DiscoveryRun> {
+  {
     const places = input.cities
       .map((c) => (c.radiusMiles ? `${c.name} (within ${c.radiusMiles} miles)` : c.name))
       .join('; ')
     const disciplines = input.subDisciplines.join(', ')
 
+    const where = input.cities.map((c) => c.name).join(', ')
+    sendDiscoveryProgress({ step: 'searching', detail: `Summer 2027 postings and firms near ${where}` })
     const research = await ai.researchWithWebSearch({
       system: discoveryResearchSystem(),
       maxSearches: 8,
@@ -153,6 +166,10 @@ Civil engineering sub-disciplines: ${disciplines}
 Aim for up to 10 postings and up to 10 firms. Skip anything you cannot tie to a search result.`
     })
 
+    sendDiscoveryProgress({
+      step: 'reading',
+      detail: research.sources.length ? `${research.sources.length} web pages to go through` : null
+    })
     const structured = await ai.generateStructured({
       schema: discoveryResponseSchema,
       label: 'discovery results',
@@ -184,6 +201,11 @@ ${formatSources(research.sources)}`
     const candidates = results
       .map((r) => ({ r, url: verifier.verify(r.sourceUrl) }))
       .filter((c): c is { r: (typeof c)['r']; url: string } => c.url !== null)
+    const postingCount = results.filter((r) => r.listingType === 'active_posting').length
+    sendDiscoveryProgress({
+      step: 'checking',
+      detail: `Found ${plural(postingCount, 'posting')} and ${plural(results.length - postingCount, 'firm')} · opening ${plural(candidates.length, 'link')}`
+    })
     const checks = await checkLinks(
       candidates.map((c) => ({
         url: c.url,
@@ -201,7 +223,14 @@ ${formatSources(research.sources)}`
       if (c?.status === 'closed') return false
       return !c || isDeadLink(c) || !(c.site === 'employer' || c.site === 'ats')
     })
-    const direct = await findEmployerListings(needsDirect.slice(0, 8))
+    const lookups = needsDirect.slice(0, 8)
+    if (lookups.length) {
+      sendDiscoveryProgress({
+        step: 'employer',
+        detail: `Looking for ${plural(lookups.length, 'posting')} on the employers’ own career sites`
+      })
+    }
+    const direct = await findEmployerListings(lookups)
 
     const seen = new Set<string>()
     let unverified = 0
@@ -267,8 +296,10 @@ ${formatSources(research.sources)}`
     }
     store.saveLastDiscovery(run)
     return run
-  })
+  }
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 type DiscoveryResult = DiscoveryResponse['results'][number]
 

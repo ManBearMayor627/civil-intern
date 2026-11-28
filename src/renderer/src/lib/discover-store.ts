@@ -6,6 +6,7 @@ import * as React from 'react'
 import type {
   CoverLetter,
   DiscoveryInput,
+  DiscoveryProgress,
   DiscoveryRun,
   DraftResult,
   ManualImportInput,
@@ -30,6 +31,8 @@ interface State {
   letterRev: Record<string, number>
   lastDraft: Record<string, DraftResult | undefined>
   lastReview: Record<string, ReviewResult | undefined>
+  /** Live step of a running discovery search, and when that step began. */
+  discoveryProgress: (DiscoveryProgress & { stepStartedAt: number }) | null
 }
 
 let state: State = {
@@ -40,7 +43,8 @@ let state: State = {
   letters: {},
   letterRev: {},
   lastDraft: {},
-  lastReview: {}
+  lastReview: {},
+  discoveryProgress: null
 }
 const listeners = new Set<() => void>()
 
@@ -114,6 +118,14 @@ export function ensureLoaded(): Promise<void> {
     })
   return loading
 }
+
+// Main pushes each step of a running search; keep it here so it survives switching views.
+window.api.discovery.onProgress((p) => {
+  const prev = state.discoveryProgress
+  set({
+    discoveryProgress: p ? { ...p, stepStartedAt: prev?.step === p.step ? prev.stepStartedAt : Date.now() } : null
+  })
+})
 
 export function runDiscovery(input: DiscoveryInput): Promise<boolean> {
   return runTask(taskKeys.discovery, () => call(window.api.discovery.run(input)), (lastRun) => set({ lastRun }))

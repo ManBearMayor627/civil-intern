@@ -42,6 +42,8 @@ const NAV: { id: ViewId; label: string; icon: LucideIcon; blurb: string; milesto
 export function App() {
   const { aiConfig, settings, updateSettings } = useApp()
   const [skippedOnboarding, setSkippedOnboarding] = React.useState(false)
+  /** The setup guide reopened from Settings, even though a key is already set up. */
+  const [showSetupGuide, setShowSetupGuide] = React.useState(false)
   const [view, setView] = React.useState<ViewId>('discover')
   /** Opportunity to open when jumping into the Cover Letter Workshop. */
   const [letterFor, setLetterFor] = React.useState<string | null>(null)
@@ -69,6 +71,9 @@ export function App() {
 
   if (!aiConfig.isReady && !skippedOnboarding) {
     return <Onboarding onSkip={() => setSkippedOnboarding(true)} />
+  }
+  if (showSetupGuide) {
+    return <Onboarding onSkip={() => setShowSetupGuide(false)} onDone={() => setShowSetupGuide(false)} reopened />
   }
 
   const go = (id: ViewId, opportunityId?: string) => {
@@ -151,7 +156,7 @@ export function App() {
           )}
         >
           {view === 'settings' ? (
-            <SettingsView />
+            <SettingsView onOpenSetupGuide={() => setShowSetupGuide(true)} />
           ) : view === 'fields' ? (
             <DisciplinesView />
           ) : view === 'profile' ? (
