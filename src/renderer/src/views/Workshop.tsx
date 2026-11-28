@@ -308,6 +308,15 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
                   {draftInfo.unsupportedTerms.length === 1 ? 'it' : 'them'} unless you can back {draftInfo.unsupportedTerms.length === 1 ? 'it' : 'them'} up.
                 </p>
               )}
+              {(draftInfo.suggestedDetails?.length ?? 0) > 0 && (
+                <p>
+                  <strong>Make it stronger:</strong> add{' '}
+                  {draftInfo.suggestedDetails
+                    .map((s) => (s.effect ? `${s.field.toLowerCase()} (for ${s.effect})` : s.field.toLowerCase()))
+                    .join(', ')}{' '}
+                  under Cover letter details in your Profile, then draft again.
+                </p>
+              )}
             </div>
             <Button variant="ghost" size="sm" aria-label="Dismiss draft reminder" onClick={() => dismissDraftNotice(opp.id)}>
               <X aria-hidden="true" />
@@ -446,7 +455,7 @@ function TaskAlert({
       <TriangleAlert aria-hidden="true" />
       <div className="space-y-3">
         <p>{task.message}</p>
-        {task.code === 'resume_missing' ? (
+        {task.code === 'resume_missing' || task.code === 'profile_incomplete' ? (
           <Button size="sm" onClick={onProfile}>
             <UserRound aria-hidden="true" /> Go to Profile
           </Button>

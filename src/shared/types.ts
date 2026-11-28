@@ -2,6 +2,7 @@
 // Keep this file free of Node/Electron imports so the renderer can use it.
 
 import type { AITask, TaskModels } from './models'
+import type { LetterDetails } from './letters'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type TextScale = 100 | 115 | 125
@@ -82,7 +83,7 @@ export type DocumentErrorCode =
   | 'file_unreadable'
 
 export interface AppError {
-  code: AIErrorCode | DocumentErrorCode | 'validation' | 'not_found' | 'resume_missing' | 'internal'
+  code: AIErrorCode | DocumentErrorCode | 'validation' | 'not_found' | 'resume_missing' | 'profile_incomplete' | 'internal'
   message: string
   /** For document errors: the name of the file that failed, so the paste fallback can keep it. */
   filename?: string
@@ -142,6 +143,8 @@ export interface UserProfile {
   targetCities: TargetCity[]
   subDisciplines: SubDiscipline[]
   skills: string[]
+  /** Cover letter details: standing, major, availability, logistics (REQ-CLG-01). */
+  letterDetails: LetterDetails
   updatedAt: string | null
 }
 
@@ -415,6 +418,8 @@ export interface DraftResult {
   letter: CoverLetter
   /** Credentials or software named in the draft that the Master Resume doesn't mention. */
   unsupportedTerms: string[]
+  /** Recommended Profile fields that were empty, and the part of the letter they'd improve. */
+  suggestedDetails: { field: string; effect?: string }[]
 }
 
 export interface ReviewResult {
@@ -464,7 +469,10 @@ export interface CivilInternApi {
   }
   profile: {
     get(): Promise<Result<UserProfile>>
-    update(patch: Partial<Omit<UserProfile, 'updatedAt'>>): Promise<Result<UserProfile>>
+    /** Letter details may be partial: only the given fields change. */
+    update(
+      patch: Partial<Omit<UserProfile, 'updatedAt' | 'letterDetails'>> & { letterDetails?: Partial<LetterDetails> }
+    ): Promise<Result<UserProfile>>
   }
   documents: {
     list(): Promise<Result<DocumentRecord[]>>

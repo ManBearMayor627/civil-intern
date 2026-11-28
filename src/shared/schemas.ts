@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue } from './letters'
 import { AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
@@ -61,6 +62,31 @@ export const targetCitySchema = z
 
 const shortText = (max: number) => z.string().trim().max(max)
 
+const isoDate = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a full date.')])
+const yesNo = z.enum(['Yes', 'No', ''])
+
+/** Partial update of the cover letter details (REQ-CLG-01). */
+export const letterDetailsPatchSchema = z
+  .object({
+    homeLocation: shortText(120),
+    major: shortText(120),
+    standing: z.enum([...ACADEMIC_STANDINGS, '']),
+    graduationMonth: z.enum([...MONTHS, '']),
+    gpa: z.union([
+      z.literal(''),
+      z.string().trim().max(40).refine((g) => gpaValue(g) !== null, 'Enter a GPA such as 3.4.')
+    ]),
+    mentionGpa: z.boolean(),
+    availableFrom: isoDate,
+    availableTo: isoDate,
+    relocation: z.enum([...RELOCATION_OPTIONS, '']),
+    driversLicense: yesNo,
+    fieldwork: yesNo,
+    signoffName: shortText(120)
+  })
+  .partial()
+  .strict()
+
 export const userProfilePatchSchema = z
   .object({
     fullName: shortText(120),
@@ -70,7 +96,8 @@ export const userProfilePatchSchema = z
     graduationYear: z.union([z.literal(''), z.string().trim().regex(/^(19|20)\d{2}$/, 'Use a four-digit year.')]),
     targetCities: z.array(targetCitySchema).max(25, 'You can save up to 25 locations.'),
     subDisciplines: z.array(z.enum(SUB_DISCIPLINES)).max(SUB_DISCIPLINES.length),
-    skills: z.array(z.string().trim().min(1).max(60)).max(100, 'You can save up to 100 skills.')
+    skills: z.array(z.string().trim().min(1).max(60)).max(100, 'You can save up to 100 skills.'),
+    letterDetails: letterDetailsPatchSchema
   })
   .partial()
   .strict()

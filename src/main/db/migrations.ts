@@ -103,5 +103,9 @@ export const MIGRATIONS: string[] = [
   UPDATE ai_providers SET model = 'claude-haiku-5-5' WHERE provider = 'anthropic';
   UPDATE ai_providers SET model = 'gemini-4-hydrogen' WHERE provider = 'google';
   UPDATE ai_providers SET model = 'gpt-6-luna' WHERE provider = 'openai';
+  `,
+  // 6: cover letter details about the student (docs/cover-letter-requirements.md §3.1).
+  `
+  ALTER TABLE user_profile ADD COLUMN letter_details_json TEXT;
   `
 ]

@@ -8,7 +8,8 @@ import type {
   UserProfile
 } from '@shared/types'
 import { SUB_DISCIPLINES } from '@shared/types'
-import { targetCitySchema } from '@shared/schemas'
+import { letterDetailsPatchSchema, targetCitySchema } from '@shared/schemas'
+import { EMPTY_LETTER_DETAILS, type LetterDetails } from '@shared/letters'
 import { getDb } from '../db/database'
 
 // --- user_profile (REQ-PROF-03) ----------------------------------------------------
@@ -22,7 +23,25 @@ interface ProfileRow {
   target_cities_json: string | null
   sub_disciplines_json: string | null
   skills_json: string | null
+  letter_details_json: string | null
   updated_at: string | null
+}
+
+/** Stored letter details, re-validated field by field so one bad value can't hide the rest. */
+function parseLetterDetails(raw: string | null | undefined): LetterDetails {
+  let v: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(raw ?? '{}') as unknown
+    if (parsed && typeof parsed === 'object') v = parsed as Record<string, unknown>
+  } catch {
+    // fall through to defaults
+  }
+  const out: LetterDetails = { ...EMPTY_LETTER_DETAILS }
+  for (const key of Object.keys(EMPTY_LETTER_DETAILS) as (keyof LetterDetails)[]) {
+    const r = letterDetailsPatchSchema.safeParse({ [key]: v[key] })
+    if (r.success && r.data[key] !== undefined) (out as unknown as Record<string, unknown>)[key] = r.data[key]
+  }
+  return out
 }
 
 function parseJsonArray(raw: string | null): unknown[] {
@@ -54,6 +73,7 @@ export function getProfile(): UserProfile {
     targetCities: cities,
     subDisciplines: subs,
     skills,
+    letterDetails: parseLetterDetails(row?.letter_details_json),
     updatedAt: row?.updated_at ?? null
   }
 }
@@ -69,8 +89,12 @@ function dedupe<T>(items: T[], key: (t: T) => string): T[] {
   })
 }
 
-export function updateProfile(patch: Partial<Omit<UserProfile, 'updatedAt'>>): UserProfile {
-  const next = { ...getProfile(), ...patch }
+export function updateProfile(
+  patch: Partial<Omit<UserProfile, 'updatedAt' | 'letterDetails'>> & { letterDetails?: Partial<LetterDetails> }
+): UserProfile {
+  const current = getProfile()
+  // Letter details are merged field by field, so the form can save one answer at a time.
+  const next = { ...current, ...patch, letterDetails: { ...current.letterDetails, ...patch.letterDetails } }
   const cities: TargetCity[] = dedupe(next.targetCities, (c) => c.name)
   const subs = SUB_DISCIPLINES.filter((s) => next.subDisciplines.includes(s)) // canonical order
   const skills = dedupe(next.skills, (s) => s)
@@ -78,14 +102,15 @@ export function updateProfile(patch: Partial<Omit<UserProfile, 'updatedAt'>>): U
   getDb()
     .prepare(
       `INSERT INTO user_profile (id, full_name, email, phone, university, graduation_year,
-         target_cities_json, sub_disciplines_json, skills_json, updated_at)
-       VALUES (1, @fullName, @email, @phone, @university, @graduationYear, @cities, @subs, @skills, CURRENT_TIMESTAMP)
+         target_cities_json, sub_disciplines_json, skills_json, letter_details_json, updated_at)
+       VALUES (1, @fullName, @email, @phone, @university, @graduationYear, @cities, @subs, @skills, @letter, CURRENT_TIMESTAMP)
        ON CONFLICT(id) DO UPDATE SET
          full_name = excluded.full_name, email = excluded.email, phone = excluded.phone,
          university = excluded.university, graduation_year = excluded.graduation_year,
          target_cities_json = excluded.target_cities_json,
          sub_disciplines_json = excluded.sub_disciplines_json,
-         skills_json = excluded.skills_json, updated_at = CURRENT_TIMESTAMP`
+         skills_json = excluded.skills_json, letter_details_json = excluded.letter_details_json,
+         updated_at = CURRENT_TIMESTAMP`
     )
     .run({
       fullName: next.fullName,
@@ -95,7 +120,8 @@ export function updateProfile(patch: Partial<Omit<UserProfile, 'updatedAt'>>): U
       graduationYear: next.graduationYear,
       cities: JSON.stringify(cities),
       subs: JSON.stringify(subs),
-      skills: JSON.stringify(skills)
+      skills: JSON.stringify(skills),
+      letter: JSON.stringify(next.letterDetails)
     })
   return getProfile()
 }

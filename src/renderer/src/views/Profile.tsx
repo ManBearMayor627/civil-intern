@@ -7,10 +7,12 @@ import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
+import { CheckboxField, SelectField } from '@/components/ui/radix'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, letterReadiness, type LetterDetails } from '@shared/letters'
 import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
 
 type Editable = Omit<UserProfile, 'updatedAt'>
-type Section = 'contact' | 'locations' | 'disciplines' | 'skills'
+type Section = 'contact' | 'letter' | 'locations' | 'disciplines' | 'skills'
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
@@ -32,6 +34,7 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
     contact: IDLE,
     locations: IDLE,
     disciplines: IDLE,
+    letter: IDLE,
     skills: IDLE
   })
 
@@ -102,6 +105,11 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
       </section>
 
       <ContactCard profile={profile} status={sections.contact} onSave={(patch) => persist('contact', patch)} />
+      <LetterDetailsCard
+        profile={profile}
+        status={sections.letter}
+        onSave={(patch) => persist('letter', { letterDetails: { ...profile.letterDetails, ...patch } })}
+      />
       <LocationsCard
         cities={profile.targetCities}
         status={sections.locations}
@@ -289,6 +297,159 @@ function ContactCard({
       </div>
     </Card>
   )
+}
+
+// --- Cover letter details (REQ-CLG-01): standing, availability, logistics -------------
+
+function LetterDetailsCard({
+  profile,
+  status,
+  onSave
+}: {
+  profile: UserProfile
+  status: SaveState
+  onSave: (patch: Partial<LetterDetails>) => Promise<void>
+}) {
+  const d = profile.letterDetails
+  const readiness = letterReadiness(profile)
+  const id = React.useId()
+  const [text, setText] = React.useState({
+    homeLocation: d.homeLocation,
+    major: d.major,
+    gpa: d.gpa,
+    signoffName: d.signoffName
+  })
+  type TextKey = keyof typeof text
+  const saveText = (key: TextKey) => {
+    if (text[key].trim() !== d[key]) void onSave({ [key]: text[key].trim() })
+  }
+  const textInput = (key: TextKey, label: string, opts: { placeholder?: string; required?: boolean; hint?: string } = {}) => (
+    <div className="space-y-2">
+      <Label htmlFor={`${id}-${key}`}>
+        {label} {opts.required && <RequiredMark />}
+      </Label>
+      <Input
+        id={`${id}-${key}`}
+        placeholder={opts.placeholder}
+        value={text[key]}
+        aria-describedby={opts.hint ? `${id}-${key}-hint` : undefined}
+        onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))}
+        onBlur={() => saveText(key)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') saveText(key)
+        }}
+      />
+      {opts.hint && (
+        <p id={`${id}-${key}-hint`} className="text-xs text-muted-foreground">
+          {opts.hint}
+        </p>
+      )}
+    </div>
+  )
+  const select = (
+    key: 'standing' | 'graduationMonth' | 'relocation' | 'driversLicense' | 'fieldwork',
+    label: string,
+    options: readonly string[],
+    required = false
+  ) => (
+    <div className="space-y-2">
+      <Label htmlFor={`${id}-${key}`}>
+        {label} {required && <RequiredMark />}
+      </Label>
+      <SelectField
+        id={`${id}-${key}`}
+        value={d[key]}
+        placeholder="Choose…"
+        noneLabel="Not set"
+        options={options}
+        onValueChange={(v) => void onSave({ [key]: v } as Partial<LetterDetails>)}
+      />
+    </div>
+  )
+
+  return (
+    <Card aria-labelledby="letter-heading">
+      <SectionHeader
+        id="letter-heading"
+        title="Cover letter details"
+        description="Used only in cover letters: who you are, when you can work, and the practical details recruiters look for. Fields marked Required must be filled in before the app can draft a letter."
+        status={status}
+      />
+      <div className="mb-5" aria-live="polite">
+        {readiness.missing.length === 0 ? (
+          <Alert tone="success">
+            <CheckCircle2 aria-hidden="true" />
+            <span>
+              <strong>Ready for cover letters.</strong>
+              {readiness.suggested.length > 0 &&
+                ` Adding ${readiness.suggested.map((s) => s.field.toLowerCase()).join(', ')} will make them stronger.`}
+            </span>
+          </Alert>
+        ) : (
+          <Alert tone="warning">
+            <TriangleAlert aria-hidden="true" />
+            <span>
+              <strong>Needed before drafting a letter:</strong> {readiness.missing.map((m) => m.field).join(', ')}.
+            </span>
+          </Alert>
+        )}
+      </div>
+
+      <div className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {textInput('major', 'Major', { required: true, placeholder: 'Civil Engineering' })}
+          {select('standing', 'Academic standing next summer', ACADEMIC_STANDINGS, true)}
+          {select('graduationMonth', 'Graduation month', MONTHS)}
+          {textInput('homeLocation', 'Home city and state', { placeholder: 'e.g. Columbus, OH' })}
+        </div>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold">
+            Full-time availability <RequiredMark />
+          </legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(['availableFrom', 'availableTo'] as const).map((key) => (
+              <div key={key} className="space-y-2">
+                <Label htmlFor={`${id}-${key}`}>{key === 'availableFrom' ? 'From' : 'To'}</Label>
+                <Input
+                  id={`${id}-${key}`}
+                  type="date"
+                  value={d[key]}
+                  onChange={(e) => void onSave({ [key]: e.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3">
+            {textInput('gpa', 'GPA', { placeholder: 'e.g. 3.4 or 3.4 (major 3.6)' })}
+            <CheckboxField
+              id={`${id}-mentionGpa`}
+              label="Mention my GPA in cover letters (only when it’s 3.0 or higher)"
+              checked={d.mentionGpa}
+              onCheckedChange={(on) => void onSave({ mentionGpa: on })}
+            />
+          </div>
+          {textInput('signoffName', 'Sign letters as', {
+            placeholder: profile.fullName || 'Your name',
+            hint: 'Leave blank to use your full name.'
+          })}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          {select('relocation', 'Willing to relocate', RELOCATION_OPTIONS)}
+          {select('driversLicense', 'Driver’s license', ['Yes', 'No'])}
+          {select('fieldwork', 'Comfortable with fieldwork and site visits', ['Yes', 'No'])}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function RequiredMark() {
+  return <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">Required</span>
 }
 
 // --- Target cities -----------------------------------------------------------------
