@@ -9,6 +9,7 @@ import type {
   DiscoveryProgress,
   DiscoveryRun,
   DraftResult,
+  LetterProgress,
   ManualImportInput,
   Opportunity,
   OpportunityPatch,
@@ -43,6 +44,8 @@ interface State {
    * search began. Set even if this page didn't start the search, e.g. after a reload.
    */
   discoveryProgress: (DiscoveryProgress & { stepStartedAt: number; startedAt: number }) | null
+  /** Live stage of a cover letter's review loop, by opportunity id (REQ-CLG-19d). */
+  letterProgress: Record<string, (LetterProgress & { stepStartedAt: number }) | undefined>
 }
 
 let state: State = {
@@ -57,7 +60,8 @@ let state: State = {
   letterRev: {},
   lastDraft: {},
   lastReview: {},
-  discoveryProgress: null
+  discoveryProgress: null,
+  letterProgress: {}
 }
 const listeners = new Set<() => void>()
 
@@ -82,7 +86,8 @@ export const taskKeys = {
   draft: (id: string) => `draft:${id}`,
   requirements: (id: string) => `req:${id}`,
   link: (id: string) => `link:${id}`,
-  review: (id: string) => `review:${id}`
+  review: (id: string) => `review:${id}`,
+  rescore: (id: string) => `rescore:${id}`
 }
 
 function setTask(key: string, task: TaskState | undefined): void {
@@ -267,6 +272,24 @@ export function reviewLetter(id: string): Promise<boolean> {
     set({ lastReview: { ...state.lastReview, [id]: r } })
   })
 }
+
+/** REQ-CLG-20a: rescore the saved text; the editor's text is untouched. */
+export function rescoreLetter(id: string): Promise<boolean> {
+  return runTask(taskKeys.rescore(id), () => call(window.api.coverLetters.rescore(id)), (letter) => putLetter(id, letter, false))
+}
+
+// Main pushes each stage of a running review loop.
+window.api.coverLetters.onProgress((p) => {
+  const prev = state.letterProgress[p.opportunityId]
+  set({
+    letterProgress: {
+      ...state.letterProgress,
+      [p.opportunityId]: p.step
+        ? { ...p, stepStartedAt: prev?.step === p.step && prev.detail === p.detail ? prev.stepStartedAt : Date.now() }
+        : undefined
+    }
+  })
+})
 
 export function dismissDraftNotice(id: string): void {
   set({ lastDraft: { ...state.lastDraft, [id]: undefined } })

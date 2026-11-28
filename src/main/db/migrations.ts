@@ -107,5 +107,9 @@ export const MIGRATIONS: string[] = [
   // 6: cover letter details about the student (docs/cover-letter-requirements.md §3.1).
   `
   ALTER TABLE user_profile ADD COLUMN letter_details_json TEXT;
+  `,
+  // 7: the review loop's scorecard for a letter (REQ-CLG-19–21).
+  `
+  ALTER TABLE cover_letters ADD COLUMN scorecard_json TEXT;
   `
 ]

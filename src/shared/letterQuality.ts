@@ -125,7 +125,8 @@ export function copiedPassages(body: string, resume: string): string[] {
   if (resumeWords.length < PARROT_RUN) return []
   const shingles = new Set<string>()
   for (let i = 0; i + PARROT_RUN <= resumeWords.length; i++) shingles.add(resumeWords.slice(i, i + PARROT_RUN).join(' '))
-  const words = tokens(body)
+  const cased = body.match(/[A-Za-z0-9]+(?:['’][A-Za-z]+)?/g) ?? []
+  const words = cased.map((w) => w.toLowerCase())
   const runs: string[] = []
   let i = 0
   while (i + PARROT_RUN <= words.length) {
@@ -136,10 +137,18 @@ export function copiedPassages(body: string, resume: string): string[] {
     // Extend the match as far as it keeps overlapping the resume.
     let end = i + PARROT_RUN
     while (end < words.length && shingles.has(words.slice(end - PARROT_RUN + 1, end + 1).join(' '))) end++
-    runs.push(words.slice(i, end).join(' '))
+    // A long official name ("City of New York Department of Urban Planning") isn't copying.
+    if (!isProperName(cased.slice(i, end))) runs.push(words.slice(i, end).join(' '))
     i = end
   }
   return runs
+}
+
+const NAME_JOINERS = new Set(['of', 'the', 'and', 'for', 'at', 'in', 'on', 'de'])
+
+/** True when every word is capitalized, apart from joiners like "of" and "and". */
+function isProperName(words: string[]): boolean {
+  return words.every((w) => NAME_JOINERS.has(w.toLowerCase()) || /^[A-Z0-9]/.test(w))
 }
 
 // --- Gate 3: specificity -----------------------------------------------------------------

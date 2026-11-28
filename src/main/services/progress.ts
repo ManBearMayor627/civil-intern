@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import { IPC } from '@shared/ipc'
-import type { DiscoveryProgress } from '@shared/types'
+import type { DiscoveryProgress, LetterProgress } from '@shared/types'
 
 let current: DiscoveryProgress | null = null
 
@@ -9,6 +9,13 @@ export function sendDiscoveryProgress(progress: DiscoveryProgress | null): void 
   current = progress
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.discoveryProgress, progress)
+  }
+}
+
+/** Tells every open window which stage a cover letter's review loop is on (REQ-CLG-19d). */
+export function sendLetterProgress(progress: LetterProgress): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.coverLettersProgress, progress)
   }
 }
 

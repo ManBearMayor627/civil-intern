@@ -9,16 +9,29 @@ import { app, BrowserWindow, dialog } from 'electron'
 import type {
   CoverLetter,
   CoverLetterSummary,
+  CriterionScore,
   DraftResult,
   ExportFormat,
   ExportResult,
+  LetterProgress,
+  LetterScorecard,
   LetterSuggestion,
   Opportunity,
   ReviewResult,
-  SaveLetterInput
+  SaveLetterInput,
+  SuggestionCategory
 } from '@shared/types'
-import { bannedPhrasesSchema, draftResponseSchema, reviewResponseSchema } from '@shared/schemas'
-import { copiedPassages, DEFAULT_BANNED_PHRASES, findBanned, type BannedPhrase } from '@shared/letterQuality'
+import { RUBRIC_CRITERIA, RUBRIC_INFO, SCORE_TARGET } from '@shared/types'
+import { bannedPhrasesSchema, claimTraceSchema, criticSchema, draftResponseSchema, reviewResponseSchema } from '@shared/schemas'
+import {
+  checkLetter,
+  copiedPassages,
+  DEFAULT_BANNED_PHRASES,
+  findBanned,
+  type BannedPhrase,
+  type FirmContext,
+  type GateResult
+} from '@shared/letterQuality'
 import { readRaw, writeRaw } from './settingsService'
 import { getDb } from '../db/database'
 import * as ai from './aiService'
@@ -29,6 +42,7 @@ import { buildDocx, buildPdf, type LetterParts } from './letterExport'
 import { getOpportunity, markDrafting } from './opportunityService'
 import { getDocument, getProfile } from './profileService'
 import { requirementsText } from './researchService'
+import { sendLetterProgress } from './progress'
 import { describeItems, formatLetterDate, gpaAllowed, letterReadiness, teamName } from '@shared/letters'
 
 interface LetterRow {
@@ -37,15 +51,35 @@ interface LetterRow {
   title: string
   content: string
   suggestions_json: string | null
+  scorecard_json: string | null
   updated_at: string
+}
+
+/** Suggestions saved before REQ-CLG-22 used these categories; map them to the rubric criteria. */
+const LEGACY_CATEGORY: Record<string, SuggestionCategory> = {
+  'Firm-Specific': 'specificity',
+  'Technical Fit': 'proof',
+  Tone: 'voice',
+  Clarity: 'structure'
 }
 
 function parseSuggestions(raw: string | null): LetterSuggestion[] {
   try {
     const v = JSON.parse(raw ?? '[]') as unknown
-    return Array.isArray(v) ? (v as LetterSuggestion[]) : []
+    if (!Array.isArray(v)) return []
+    return (v as LetterSuggestion[]).map((s) => ({ ...s, category: LEGACY_CATEGORY[s.category] ?? s.category }))
   } catch {
     return []
+  }
+}
+
+function parseScorecard(raw: string | null): LetterScorecard | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as LetterScorecard
+    return v && Array.isArray(v.criteria) && typeof v.scoredContent === 'string' ? v : null
+  } catch {
+    return null
   }
 }
 
@@ -56,6 +90,7 @@ function toLetter(row: LetterRow): CoverLetter {
     title: row.title,
     content: row.content,
     suggestions: parseSuggestions(row.suggestions_json),
+    scorecard: parseScorecard(row.scorecard_json),
     updatedAt: row.updated_at
   }
 }
@@ -223,23 +258,14 @@ function bannedRule(): string {
   return `- Never use these phrases (the student's banned list): ${list.map((b) => JSON.stringify(b.phrase)).join(', ')}.\n`
 }
 
-// --- Rough first draft (REQ-CL-02, REQ-CL-04) --------------------------------------
+// --- Rough first draft and the pre-release review loop (REQ-CL-02, REQ-CLG-19) ------
 
-export function generateDraft(opportunityId: string): Promise<DraftResult> {
-  return once(`draft:${opportunityId}`, 'A draft for this letter', async () => {
-    const opp = getOpportunity(opportunityId)
-    const resume = requireResume()
-    const profile = getProfile()
-    const readiness = requireLetterDetails(profile)
-    const to = recipient(opp)
-    const signName = profile.letterDetails.signoffName.trim() || profile.fullName
-    const style = getDocument('base_cover_letter')?.extractedText.trim()
+type Profile = ReturnType<typeof getProfile>
 
-    const structured = await ai.generateStructured({
-      schema: draftResponseSchema,
-      label: 'cover letter draft',
-      task: 'writing',
-      system: `You write rough first drafts of internship cover letters for civil engineering students. ${UNTRUSTED}
+/** The writer's instructions, shared by the first draft and each revision. */
+function writerSystem(opp: Opportunity, signName: string, hasStyle: boolean): string {
+  const to = recipient(opp)
+  return `You write internship cover letters for civil engineering students. ${UNTRUSTED}
 
 ${HONESTY_RULES}
 
@@ -257,8 +283,13 @@ ${bannedRule()}- Don't restate the posting's basic requirements (for example "ge
 - Start with "Dear ${to.team}," unless the job description names a contact person, then "Dear [their name],". Never "To Whom It May Concern" or "Dear Hiring Manager".
 - End with "Sincerely," and then "${signName}" on the next line.
 - Don't include addresses, a date or a header; the app adds those.
-- Separate paragraphs with a blank line.${style ? '\n- Match the voice and tone of the <style_sample>, but take no facts from it.' : ''}`,
-      prompt: `${opportunityContext(opp)}${to.office ? `\nOffice: ${to.office}` : ''}
+- Separate paragraphs with a blank line.${hasStyle ? '\n- Match the voice and tone of the <style_sample>, but take no facts from it.' : ''}`
+}
+
+/** What the writer works from: the opportunity, the student's facts, the resume and the style sample. */
+function writerMaterial(opp: Opportunity, profile: Profile, resume: string, style: string | undefined): string {
+  const to = recipient(opp)
+  return `${opportunityContext(opp)}${to.office ? `\nOffice: ${to.office}` : ''}
 
 <student>
 ${studentFacts(profile)}
@@ -266,15 +297,251 @@ ${studentFacts(profile)}
 
 <resume>
 ${clip(resume, 30_000)}
-</resume>${style ? `\n\n<style_sample>\n${clip(style, 6_000)}\n</style_sample>` : ''}
+</resume>${style ? `\n\n<style_sample>\n${clip(style, 6_000)}\n</style_sample>` : ''}`
+}
 
-Write the letter as the "letter" field.`
-    })
+const tidy = (letter: string) => letter.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 
-    const content = structured.data.letter.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-    const letter = upsert(opp, content, [])
-    markDrafting(opp.id)
-    return { letter, unsupportedTerms: unsupportedTerms(content, resume), suggestedDetails: readiness.suggested }
+/** The facts a letter may draw on, for the claim trace and the critic (never the writer's instructions). */
+function sourceFacts(opp: Opportunity, profile: Profile, resume: string): string {
+  return `${opportunityContext(opp)}
+
+<student>
+${studentFacts(profile)}
+</student>
+
+<resume>
+${clip(resume, 30_000)}
+</resume>`
+}
+
+interface Evaluation {
+  gates: GateResult[]
+  failedGates: string[]
+  criteria: CriterionScore[]
+  total: number
+  unsourced: string[]
+  claimCount: number
+}
+
+/** REQ-CLG-19: every factual claim in the letter, with its source. Analysis model. */
+async function traceClaims(letter: string, sources: string) {
+  const r = await ai.generateStructured({
+    schema: claimTraceSchema,
+    label: 'claim check',
+    task: 'analysis',
+    system: `You fact-check internship cover letters against their sources. ${UNTRUSTED}
+
+List every factual claim the <letter> makes about the student (coursework, projects, jobs, tools, skills, grades, dates, location, availability) or about the firm (projects, offices, practice areas). For each one give the source that supports it:
+- "resume": stated in the <resume>
+- "student": stated in <student>
+- "posting": stated in the <job_description> or listed requirements (only for facts about the firm or role)
+- "dossier": stated in the <dossier> (only for facts about the firm)
+- "none": not supported by any source, or stretched beyond what the source says
+Put a short quote from the source as evidence, or leave it empty for "none". Interest, enthusiasm, wanting to learn something, opinions and the thank-you are not claims; skip them. Be strict: a skill the student "has" that only the posting mentions is "none".`,
+    prompt: `${sources}
+
+<letter>
+${letter}
+</letter>`
+  })
+  return r.data.claims
+}
+
+/** REQ-CLG-19a: an independent critic in a fresh conversation, playing a hiring manager. Analysis model. */
+async function critique(letter: string, sources: string) {
+  const rubric = RUBRIC_CRITERIA.map((c) => `- "${c}" (${RUBRIC_INFO[c].label}): ${RUBRIC_INFO[c].scale}`).join('\n')
+  const r = await ai.generateStructured({
+    schema: criticSchema,
+    label: 'letter scorecard',
+    task: 'analysis',
+    system: `You are a hiring manager at a civil engineering firm. You skim internship cover letters in about 20 seconds each and decide who gets an interview. ${UNTRUSTED}
+
+Score the <letter> from 1 to 4 on each of these four criteria:
+${rubric}
+
+For each criterion give a one-line reason. For every score below 4, also copy the exact sentence from the <letter> that is most responsible ("quote", character for character) and give one concrete fix ("fix") that uses only facts in the sources. Never suggest adding anything the sources don't support. Be honest and specific; don't inflate scores.`,
+    prompt: `${sources}
+
+<letter>
+${letter}
+</letter>`
+  })
+  return r.data.criteria
+}
+
+async function evaluate(letter: string, ctx: { opp: Opportunity; resume: string; sources: string; banned: BannedPhrase[] }): Promise<Evaluation> {
+  const gates = checkLetter({ letter, resume: ctx.resume, firm: firmContext(ctx.opp), banned: ctx.banned })
+  const [claims, criteria] = await Promise.all([traceClaims(letter, ctx.sources), critique(letter, ctx.sources)])
+  const ordered = RUBRIC_CRITERIA.map((c) => criteria.find((x) => x.criterion === c)).filter((c): c is CriterionScore => !!c)
+  return {
+    gates,
+    failedGates: gates.filter((g) => !g.ok).map((g) => g.id),
+    criteria: ordered,
+    total: ordered.reduce((sum, c) => sum + c.score, 0),
+    unsourced: claims.filter((c) => c.source === 'none').map((c) => c.claim),
+    claimCount: claims.length
+  }
+}
+
+function firmContext(opp: Opportunity): FirmContext {
+  return {
+    companyName: opp.companyName,
+    office: opp.city,
+    projects: opp.dossier?.projects.map((p) => p.name) ?? [],
+    specialties: opp.dossier?.specialties ?? []
+  }
+}
+
+/** REQ-CLG-19b: anything that sends the letter back to the writer. */
+const needsRevision = (e: Evaluation) =>
+  e.failedGates.length > 0 || e.unsourced.length > 0 || e.total < SCORE_TARGET.total || e.criteria.some((c) => c.score < SCORE_TARGET.min)
+
+/** REQ-CLG-19c: must pass Gate 1 (nothing invented), Gate 4 (not copied) and have every claim sourced. */
+const releasable = (e: Evaluation) => !e.failedGates.includes('invented') && !e.failedGates.includes('copied') && e.unsourced.length === 0
+
+/** The specific problems and fixes for one revision request, and nothing else. */
+function problemList(e: Evaluation): string[] {
+  const out: string[] = []
+  for (const g of e.gates.filter((x) => !x.ok)) {
+    const items = g.items.map((it) => `"${it.text}"${it.note ? ` (${it.note})` : ''}`).join('; ')
+    out.push(`${g.label}: ${g.detail}${items ? ` Items: ${items}` : ''}`)
+  }
+  for (const claim of e.unsourced) out.push(`Unsupported claim: "${claim}". Remove it, or reword it to exactly what the sources support.`)
+  const lowTotal = e.total < SCORE_TARGET.total
+  for (const c of e.criteria) {
+    if (c.score < SCORE_TARGET.min || (lowTotal && c.score < 4)) {
+      out.push(
+        `${RUBRIC_INFO[c.criterion].label} scored ${c.score}/4: ${c.reason}${c.quote ? ` Sentence: "${c.quote}"` : ''}${c.fix ? ` Fix: ${c.fix}` : ''}`
+      )
+    }
+  }
+  return out
+}
+
+function toScorecard(text: string, e: Evaluation, revisions: number, warning: string | null, rescored: boolean): LetterScorecard {
+  return {
+    criteria: e.criteria,
+    total: e.total,
+    unsourcedClaims: e.unsourced,
+    claimCount: e.claimCount,
+    failedGates: e.failedGates,
+    revisions,
+    warning,
+    rescored,
+    scoredContent: text,
+    scoredAt: new Date().toISOString()
+  }
+}
+
+function saveScorecard(letterId: string, scorecard: LetterScorecard | null): void {
+  getDb().prepare('UPDATE cover_letters SET scorecard_json = ? WHERE id = ?').run(scorecard ? JSON.stringify(scorecard) : null, letterId)
+}
+
+const MAX_REVISIONS = 2
+
+export function generateDraft(opportunityId: string): Promise<DraftResult> {
+  return once(`draft:${opportunityId}`, 'A draft for this letter', async () => {
+    const opp = getOpportunity(opportunityId)
+    const resume = requireResume()
+    const profile = getProfile()
+    const readiness = requireLetterDetails(profile)
+    const signName = profile.letterDetails.signoffName.trim() || profile.fullName
+    const style = getDocument('base_cover_letter')?.extractedText.trim()
+    const system = writerSystem(opp, signName, !!style)
+    const material = writerMaterial(opp, profile, resume, style)
+    const ctx = { opp, resume, sources: sourceFacts(opp, profile, resume), banned: getBannedPhrases() }
+    const progress = (step: LetterProgress['step'], detail: string | null) => sendLetterProgress({ opportunityId, step, detail })
+
+    try {
+      progress('drafting', 'Writing a first draft from your resume')
+      const first = await ai.generateStructured({
+        schema: draftResponseSchema,
+        label: 'cover letter draft',
+        task: 'writing',
+        system,
+        prompt: `${material}\n\nWrite the letter as the "letter" field.`
+      })
+
+      // The loop: check, and while something fails, revise (at most twice).
+      const versions: { text: string; evaluation: Evaluation | null }[] = [{ text: tidy(first.data.letter), evaluation: null }]
+      let reviewError: string | null = null
+      try {
+        for (let round = 0; ; round++) {
+          const current = versions[versions.length - 1]
+          progress('checking', round === 0 ? 'Checking facts and scoring the draft' : `Checking revision ${round}`)
+          current.evaluation = await evaluate(current.text, ctx)
+          if (!needsRevision(current.evaluation) || round === MAX_REVISIONS) break
+          const problems = problemList(current.evaluation)
+          progress('revising', `Round ${round + 1} of ${MAX_REVISIONS}: fixing ${problems.length} problem${problems.length === 1 ? '' : 's'}`)
+          const revised = await ai.generateStructured({
+            schema: draftResponseSchema,
+            label: 'cover letter revision',
+            task: 'writing',
+            system,
+            prompt: `${material}
+
+<letter>
+${current.text}
+</letter>
+
+A reviewer found these problems in the <letter>. Revise it to fix them, and change nothing else that works. Keep every honesty rule.
+${problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}
+
+Return the full revised letter as the "letter" field.`
+          })
+          versions.push({ text: tidy(revised.data.letter), evaluation: null })
+        }
+      } catch (err) {
+        // The draft exists; release what was checked so far rather than losing it.
+        reviewError = err instanceof Error ? err.message : 'The review couldn’t finish.'
+      }
+
+      // REQ-CLG-19c: the best version that passes the must-pass checks, else the best one with a warning.
+      const scored = versions.filter((v): v is { text: string; evaluation: Evaluation } => v.evaluation !== null)
+      const byScore = (a: { evaluation: Evaluation }, b: { evaluation: Evaluation }) => b.evaluation.total - a.evaluation.total
+      const passing = scored.filter((v) => releasable(v.evaluation)).sort(byScore)
+      const pick = passing[0] ?? [...scored].sort(byScore)[0]
+      const text = pick?.text ?? versions[versions.length - 1].text
+      const warning =
+        pick && !passing.length
+          ? 'No version passed every must-pass check (nothing invented, nothing copied from your resume, every claim backed up). Fix the flagged items before you send this letter.'
+          : null
+
+      progress('done', null)
+      const saved = upsert(opp, text, [])
+      saveScorecard(saved.id, pick ? toScorecard(text, pick.evaluation, versions.length - 1, warning, false) : null)
+      markDrafting(opp.id)
+      return {
+        letter: getLetter(opp.id) as CoverLetter,
+        unsupportedTerms: unsupportedTerms(text, resume),
+        suggestedDetails: readiness.suggested,
+        reviewError
+      }
+    } finally {
+      progress(null, null)
+    }
+  })
+}
+
+/** REQ-CLG-20a: re-runs the gates, claim trace and critic on the saved text. Never rewrites it. */
+export function rescoreLetter(opportunityId: string): Promise<CoverLetter> {
+  return once(`rescore:${opportunityId}`, 'Rescoring this letter', async () => {
+    const opp = getOpportunity(opportunityId)
+    const resume = requireResume()
+    const letter = getLetter(opportunityId)
+    if (!letter || words(letter.content) < 40) {
+      throw new AppFailure('validation', 'Write or generate a draft of at least a few sentences before scoring it.')
+    }
+    const ctx = { opp, resume, sources: sourceFacts(opp, getProfile(), resume), banned: getBannedPhrases() }
+    try {
+      sendLetterProgress({ opportunityId, step: 'checking', detail: 'Checking facts and scoring your letter' })
+      const e = await evaluate(letter.content, ctx)
+      saveScorecard(letter.id, toScorecard(letter.content, e, letter.scorecard?.revisions ?? 0, null, true))
+      return getLetter(opportunityId) as CoverLetter
+    } finally {
+      sendLetterProgress({ opportunityId, step: null, detail: null })
+    }
   })
 }
 
@@ -319,7 +586,7 @@ ${HONESTY_RULES}
 - A replacement must not copy resume bullet points word for word; explain why the experience matters instead.
 ${bannedRule()}
 Return 3 to 8 suggestions. Each one:
-- category: "Firm-Specific" (connect to this firm's work, projects or values from the job description or dossier), "Technical Fit" (better showcase relevant resume skills for this role), "Clarity" (concision, structure, grammar) or "Tone" (professional, confident, genuine).
+- category: the scorecard criterion it improves: "specificity" (Company and Role Specificity: connect to this firm's work, projects or office from the job description or dossier), "proof" (Technical and Practical Proof: better showcase a concrete project, lab or job from the resume, with tools and results), "voice" (Voice and Authenticity: plain, confident, genuine) or "structure" (Structure and Conciseness: order, concision, grammar).
 - original: an exact, contiguous excerpt copied character-for-character from the <letter> (one sentence or phrase). Never paraphrase it.
 - replacement: the improved text that replaces exactly that excerpt.
 - rationale: one sentence explaining why.

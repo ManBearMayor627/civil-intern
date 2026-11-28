@@ -135,8 +135,21 @@ export const ACTION_PROFILES: Record<string, [AITask, number, number, number][]>
     ['extraction', 5_000, 1_500, 0]
   ],
   'Fit check': [['analysis', 6_000, 3_000, 0]],
-  'Cover letter draft': [['writing', 7_000, 4_000, 0]],
-  'Cover letter review': [['analysis', 7_000, 3_000, 0]]
+  // Draft, then the review loop (REQ-CLG-19e): a typical letter gets one revision, and each
+  // check is a claim trace plus a critic score.
+  'Cover letter draft': [
+    ['writing', 7_000, 4_000, 0],
+    ['analysis', 9_000, 2_000, 0],
+    ['analysis', 9_000, 1_500, 0],
+    ['writing', 9_000, 4_000, 0],
+    ['analysis', 9_000, 2_000, 0],
+    ['analysis', 9_000, 1_500, 0]
+  ],
+  'Cover letter review': [['analysis', 7_000, 3_000, 0]],
+  'Cover letter rescore': [
+    ['analysis', 9_000, 2_000, 0],
+    ['analysis', 9_000, 1_500, 0]
+  ]
 }
 
 /** How often an active student does each action in a month, for the monthly estimate. */
@@ -146,7 +159,8 @@ export const TYPICAL_MONTH: Record<string, number> = {
   'Find requirements': 10,
   'Fit check': 10,
   'Cover letter draft': 6,
-  'Cover letter review': 6
+  'Cover letter review': 6,
+  'Cover letter rescore': 6
 }
 
 /** Estimated USD cost of one action, or null when a chosen model isn't in the catalog. */

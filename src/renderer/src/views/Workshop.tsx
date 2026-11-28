@@ -5,8 +5,10 @@ import {
   CircleDot,
   Download,
   FileText,
+  Gauge,
   Loader2,
   Redo2,
+  RefreshCw,
   Search,
   Sparkles,
   TriangleAlert,
@@ -15,8 +17,16 @@ import {
   WandSparkles,
   X
 } from 'lucide-react'
-import type { CoverLetter, ExportFormat, LetterSuggestion, Opportunity, SuggestionCategory } from '@shared/types'
-import { SUGGESTION_CATEGORIES } from '@shared/types'
+import type {
+  CoverLetter,
+  ExportFormat,
+  LetterProgress,
+  LetterScorecard,
+  LetterSuggestion,
+  Opportunity,
+  SuggestionCategory
+} from '@shared/types'
+import { LETTER_STEPS, RUBRIC_INFO, SCORE_TARGET, SUGGESTION_CATEGORIES } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
 import { formatTime } from '@/lib/utils'
@@ -26,6 +36,7 @@ import {
   ensureLoaded,
   generateDraft,
   loadLetter,
+  rescoreLetter,
   reviewLetter,
   storeSavedLetter,
   taskKeys,
@@ -107,13 +118,18 @@ type SaveState = { kind: 'idle' } | { kind: 'dirty' } | { kind: 'saving' } | { k
 
 function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Nav }) {
   const { aiConfig } = useApp()
-  const { letters, letterRev, tasks, lastDraft, lastReview } = useDiscoverState()
+  const { letters, letterRev, tasks, lastDraft, lastReview, letterProgress } = useDiscoverState()
   const letter = letters[opp.id]
   const rev = letterRev[opp.id] ?? 0
   const draftTask = tasks[taskKeys.draft(opp.id)]
   const reviewTask = tasks[taskKeys.review(opp.id)]
+  const rescoreTask = tasks[taskKeys.rescore(opp.id)]
   const drafting = draftTask?.status === 'running'
   const reviewing = reviewTask?.status === 'running'
+  const rescoring = rescoreTask?.status === 'running'
+  const busy = drafting || reviewing || rescoring
+  const progress = letterProgress[opp.id]
+  const [filter, setFilter] = React.useState<SuggestionCategory | 'All'>('All')
 
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
   const [content, setContent] = React.useState(letter?.content ?? '')
@@ -220,6 +236,15 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
     await flush()
     void reviewLetter(opp.id)
   }
+  const startRescore = async () => {
+    clearTask(taskKeys.rescore(opp.id))
+    await flush()
+    void rescoreLetter(opp.id)
+  }
+  const showSuggestionsFor = (c: SuggestionCategory) => {
+    setFilter(c)
+    document.getElementById('suggestions-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   // --- Accept / Dismiss (REQ-CL-05) -------------------------------------------------
   const accept = (s: LetterSuggestion) => {
@@ -283,7 +308,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
         <Button
           variant="accent"
           onClick={() => (hasText ? setConfirmReplace(true) : void startDraft())}
-          disabled={!aiConfig.isReady || drafting || reviewing}
+          disabled={!aiConfig.isReady || busy}
         >
           {drafting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <WandSparkles aria-hidden="true" />}
           {drafting ? 'Writing draft…' : 'Generate Rough First Draft'}
@@ -291,7 +316,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
         <Button
           variant="secondary"
           onClick={() => void startReview()}
-          disabled={!aiConfig.isReady || !hasText || drafting || reviewing}
+          disabled={!aiConfig.isReady || !hasText || busy}
         >
           {reviewing ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Sparkles aria-hidden="true" />}
           {reviewing ? 'Reviewing…' : 'Review & Tailor Draft'}
@@ -329,7 +354,15 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
           <Alert tone="warning">
             <TriangleAlert aria-hidden="true" />
             <div className="flex-1 space-y-2">
-              <p className="font-medium">This is a rough first draft. Make it yours before you send it.</p>
+              <p className="font-medium">
+                {draftInfo.letter.scorecard ? 'Your draft was checked and scored. Make it yours before you send it.' : 'This is a rough first draft. Make it yours before you send it.'}
+              </p>
+              {draftInfo.reviewError && (
+                <p>
+                  <strong>The automatic review didn’t finish</strong> ({draftInfo.reviewError}), so this draft wasn’t
+                  checked. Click <strong>Score this letter</strong> to try the check again.
+                </p>
+              )}
               <p>
                 Read every sentence, check that everything is true, and rewrite anything that doesn’t sound like you.
                 Hiring managers can tell when a letter is generic.
@@ -368,13 +401,7 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
             <SaveIndicator state={save} updatedAt={letter?.updatedAt ?? null} />
           </div>
           {drafting ? (
-            <div className="space-y-3">
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Writing a draft from your resume…{' '}
-                <Elapsed startedAt={draftTask.startedAt} />
-              </p>
-              <SkeletonCards count={2} />
-            </div>
+            <LoopProgress progress={progress} startedAt={draftTask.startedAt} />
           ) : (
             <>
               <Label htmlFor="letter-editor" className="sr-only">
@@ -419,18 +446,35 @@ function LetterWorkspace({ opp, onNavigate }: { opp: Opportunity; onNavigate: Na
           )}
         </Card>
 
-        <SuggestionsPanel
-          letter={letter}
-          content={content}
-          suggestions={suggestions}
-          reviewing={reviewing}
-          reviewTask={reviewTask}
-          droppedCount={lastReview[opp.id]?.droppedCount ?? 0}
-          onAccept={accept}
-          onDismiss={dismiss}
-          onRetry={() => void startReview()}
-          onProfile={() => onNavigate('profile')}
-        />
+        <div className="space-y-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
+          <ScorecardCard
+            scorecard={letter?.scorecard ?? null}
+            content={content}
+            hasText={hasText}
+            canScore={aiConfig.isReady && !busy}
+            rescoring={rescoring}
+            rescoreTask={rescoreTask}
+            progressDetail={rescoring ? (progress?.detail ?? null) : null}
+            suggestions={suggestions}
+            onRescore={() => void startRescore()}
+            onShowSuggestions={showSuggestionsFor}
+            onProfile={() => onNavigate('profile')}
+          />
+          <SuggestionsPanel
+            letter={letter}
+            content={content}
+            suggestions={suggestions}
+            reviewing={reviewing}
+            reviewTask={reviewTask}
+            droppedCount={lastReview[opp.id]?.droppedCount ?? 0}
+            onAccept={accept}
+            onDismiss={dismiss}
+            onRetry={() => void startReview()}
+            onProfile={() => onNavigate('profile')}
+            filter={filter}
+            onFilter={setFilter}
+          />
+        </div>
       </div>
 
       <p className="sr-only" aria-live="polite">
@@ -477,13 +521,13 @@ function QualityChecks({ gates }: { gates: GateResult[] }) {
               </p>
               {g.id === 'copied' &&
                 g.items.slice(0, 2).map((it, k) => (
-                  <p key={`${k}-${it.text}`}className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">
+                  <p key={`${k}-${it.text}`} className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">
                     “{it.text}”
                   </p>
                 ))}
               {g.id === 'banned' &&
                 g.items.map((it, k) => (
-                  <p key={`${k}-${it.text}`}className="text-xs text-muted-foreground">
+                  <p key={`${k}-${it.text}`} className="text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">“{it.text}”</span>: {it.note}
                   </p>
                 ))}
@@ -562,13 +606,209 @@ function TaskAlert({
   )
 }
 
+// --- Review loop progress and scorecard (REQ-CLG-19d, REQ-CLG-20–21) ----------------
+
+const STEP_LABEL: Record<(typeof LETTER_STEPS)[number], { label: string; hint: string }> = {
+  drafting: { label: 'Drafting', hint: 'Writing a first draft from your resume' },
+  checking: { label: 'Checking', hint: 'Checking every claim and scoring the letter like a hiring manager' },
+  revising: { label: 'Revising', hint: 'Fixing what the check found' },
+  done: { label: 'Done', hint: 'Releasing the best version' }
+}
+
+/** The review loop's stages, fed by progress events from Main. Revising is skipped when nothing needs fixing. */
+function LoopProgress({ progress, startedAt }: { progress: (LetterProgress & { stepStartedAt: number }) | undefined; startedAt: number }) {
+  const current = progress?.step ? LETTER_STEPS.indexOf(progress.step) : 0
+  return (
+    <div className="space-y-4 rounded-lg border border-border bg-surface-2 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-medium">Writing and reviewing your letter</p>
+        <p className="text-sm text-muted-foreground">
+          Total <Elapsed startedAt={startedAt} /> · usually 1–2 minutes
+        </p>
+      </div>
+      <ol className="space-y-3">
+        {LETTER_STEPS.map((step, i) => {
+          const state = i < current ? 'done' : i === current ? 'active' : 'todo'
+          return (
+            <li key={step} className="flex gap-3" aria-current={state === 'active' ? 'step' : undefined}>
+              <span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center">
+                {state === 'done' ? (
+                  <CheckCircle2 className="size-5 text-success" />
+                ) : state === 'active' ? (
+                  <Loader2 className="size-5 animate-spin text-accent" />
+                ) : (
+                  <span className="size-3 rounded-full border-2 border-input" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className={state === 'todo' ? 'text-muted-foreground' : 'font-medium'}>
+                  {STEP_LABEL[step].label}
+                  <span className="sr-only">{state === 'done' ? ' (done)' : state === 'active' ? ' (in progress)' : ''}</span>
+                  {state === 'active' && progress && (
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                      <Elapsed startedAt={progress.stepStartedAt} />
+                    </span>
+                  )}
+                </p>
+                {state === 'active' && <p className="text-sm text-muted-foreground">{progress?.detail ?? STEP_LABEL[step].hint}</p>}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+function revisedLine(sc: LetterScorecard): string {
+  if (sc.rescored) return 'Rescored after your edits'
+  if (sc.revisions === 0) return 'Reviewed · no revisions needed'
+  return `Reviewed and revised ${sc.revisions === 1 ? 'once' : 'twice'}`
+}
+
+function ScorecardCard({
+  scorecard: sc,
+  content,
+  hasText,
+  canScore,
+  rescoring,
+  rescoreTask,
+  progressDetail,
+  suggestions,
+  onRescore,
+  onShowSuggestions,
+  onProfile
+}: {
+  scorecard: LetterScorecard | null
+  content: string
+  hasText: boolean
+  canScore: boolean
+  rescoring: boolean
+  rescoreTask: TaskState | undefined
+  progressDetail: string | null
+  suggestions: LetterSuggestion[]
+  onRescore: () => void
+  onShowSuggestions: (c: SuggestionCategory) => void
+  onProfile: () => void
+}) {
+  if (!sc && !hasText) return null
+  const edited = !!sc && sc.scoredContent.trim() !== content.trim()
+  const lowTotal = !!sc && sc.total < SCORE_TARGET.total
+  const openFor = (c: SuggestionCategory) => suggestions.filter((s) => s.category === c && s.status === 'pending').length
+
+  return (
+    <Card aria-labelledby="scorecard-heading" aria-busy={rescoring}>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <CardTitle id="scorecard-heading" className="flex items-center gap-2 text-base">
+            <Gauge aria-hidden="true" className="size-4 text-primary" /> Scorecard
+            {sc && (
+              <Badge tone={lowTotal ? 'warning' : 'success'}>
+                {sc.total}/16<span className="sr-only">{lowTotal ? ', below the 13 target' : ''}</span>
+              </Badge>
+            )}
+          </CardTitle>
+          <CardDescription>
+            {sc ? revisedLine(sc) : 'Score this letter the way a hiring manager would, and check every claim against your resume.'}
+          </CardDescription>
+        </div>
+        {(edited || !sc) && hasText && (
+          <Button size="sm" variant="secondary" onClick={onRescore} disabled={!canScore}>
+            {rescoring ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RefreshCw aria-hidden="true" />}
+            {rescoring ? 'Scoring…' : sc ? 'Rescore' : 'Score this letter'}
+          </Button>
+        )}
+      </div>
+
+      <div className="space-y-3" aria-live="polite">
+        <TaskAlert task={rescoreTask} what="scoring" onRetry={onRescore} onProfile={onProfile} />
+        {rescoring && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" /> {progressDetail ?? 'Checking facts and scoring your letter'}…{' '}
+            {rescoreTask?.status === 'running' && <Elapsed startedAt={rescoreTask.startedAt} />}
+          </p>
+        )}
+        {edited && !rescoring && (
+          <p className="text-xs text-muted-foreground">You’ve edited the letter since it was scored. Click Rescore to update.</p>
+        )}
+        {sc?.warning && (
+          <Alert tone="warning">
+            <TriangleAlert aria-hidden="true" />
+            <span>{sc.warning}</span>
+          </Alert>
+        )}
+      </div>
+
+      {sc && (
+        <div className="mt-3 space-y-4">
+          <ul className="space-y-3">
+            {sc.criteria.map((c) => {
+              const weak = c.score < SCORE_TARGET.min
+              const n = openFor(c.criterion)
+              return (
+                <li key={c.criterion} className="space-y-1 text-sm">
+                  <p className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{RUBRIC_INFO[c.criterion].label}</span>
+                    <span className={weak ? 'font-semibold text-warning' : c.score === 4 ? 'text-success' : 'text-muted-foreground'}>
+                      {c.score}/4<span className="sr-only">{weak ? ', needs work' : ''}</span>
+                    </span>
+                  </p>
+                  <p className="text-muted-foreground">{c.reason}</p>
+                  {c.score < 4 && c.quote && (
+                    <p className="border-l-2 border-warning pl-2 text-xs italic text-muted-foreground">“{c.quote}”</p>
+                  )}
+                  {c.score < 4 && c.fix && (
+                    <p className="text-xs">
+                      <span className="font-medium">Fix:</span> {c.fix}
+                    </p>
+                  )}
+                  {c.score < 4 &&
+                    (n > 0 ? (
+                      <Button variant="ghost" size="sm" onClick={() => onShowSuggestions(c.criterion)}>
+                        Show {n} suggestion{n === 1 ? '' : 's'} for this
+                      </Button>
+                    ) : (
+                      weak && <p className="text-xs text-muted-foreground">Click Review &amp; Tailor Draft for suggested edits.</p>
+                    ))}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="border-t border-border pt-3 text-sm">
+            {sc.unsourcedClaims.length === 0 ? (
+              <p className="flex items-center gap-1.5 text-muted-foreground">
+                <CheckCircle2 aria-hidden="true" className="size-4 text-success" />
+                {sc.claimCount > 0
+                  ? `All ${sc.claimCount} facts checked against your resume, profile and the posting.`
+                  : 'No factual claims needed checking.'}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                <p className="flex items-center gap-1.5 font-medium text-warning">
+                  <TriangleAlert aria-hidden="true" className="size-4" /> Not backed up by your resume or profile:
+                </p>
+                {sc.unsourcedClaims.map((claim, k) => (
+                  <p key={`${k}-${claim}`} className="border-l-2 border-warning pl-2 text-xs text-muted-foreground">
+                    {claim}
+                  </p>
+                ))}
+                <p className="text-xs text-muted-foreground">Remove these or reword them to what you can back up.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 // --- Suggestions (REQ-CL-03, REQ-CL-05) --------------------------------------------
 
 const CATEGORY_TONE: Record<SuggestionCategory, 'info' | 'success' | 'neutral' | 'warning'> = {
-  'Firm-Specific': 'info',
-  'Technical Fit': 'success',
-  Clarity: 'neutral',
-  Tone: 'warning'
+  specificity: 'info',
+  proof: 'success',
+  voice: 'warning',
+  structure: 'neutral'
 }
 
 function SuggestionsPanel({
@@ -581,7 +821,9 @@ function SuggestionsPanel({
   onAccept,
   onDismiss,
   onRetry,
-  onProfile
+  onProfile,
+  filter,
+  onFilter
 }: {
   letter: CoverLetter | null
   content: string
@@ -593,8 +835,9 @@ function SuggestionsPanel({
   onDismiss: (s: LetterSuggestion) => void
   onRetry: () => void
   onProfile: () => void
+  filter: SuggestionCategory | 'All'
+  onFilter: (f: SuggestionCategory | 'All') => void
 }) {
-  const [filter, setFilter] = React.useState<SuggestionCategory | 'All'>('All')
 
   // An applied suggestion whose edit was undone shows as open again.
   const view = suggestions.map((s) => {
@@ -606,7 +849,7 @@ function SuggestionsPanel({
   const shown = open.filter((v) => filter === 'All' || v.s.category === filter)
 
   return (
-    <Card aria-labelledby="suggestions-heading" aria-busy={reviewing} className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+    <Card aria-labelledby="suggestions-heading" aria-busy={reviewing}>
       <div className="mb-3 space-y-1">
         <CardTitle id="suggestions-heading" className="flex items-center gap-2 text-base">
           <Sparkles aria-hidden="true" className="size-4 text-primary" /> Review suggestions
@@ -646,10 +889,10 @@ function SuggestionsPanel({
                 key={c}
                 type="button"
                 aria-pressed={filter === c}
-                onClick={() => setFilter(c)}
+                onClick={() => onFilter(c)}
                 className="rounded-full border border-input px-3 py-1 text-xs font-medium text-foreground hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
               >
-                {c}
+                {c === 'All' ? 'All' : RUBRIC_INFO[c].short}
               </button>
             ))}
           </div>
@@ -662,7 +905,7 @@ function SuggestionsPanel({
           <ul className="space-y-3">
             {shown.map(({ s, stale }) => (
               <li key={s.id} className="space-y-3 rounded-lg border border-border p-4">
-                <Badge tone={CATEGORY_TONE[s.category]}>{s.category}</Badge>
+                <Badge tone={CATEGORY_TONE[s.category] ?? 'neutral'}>{RUBRIC_INFO[s.category]?.label ?? s.category}</Badge>
                 <div className="space-y-2 text-sm">
                   <p>
                     <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Replace</span>

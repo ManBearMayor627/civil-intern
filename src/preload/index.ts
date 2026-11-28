@@ -57,6 +57,12 @@ const api: CivilInternApi = {
     save: (input) => ipcRenderer.invoke(IPC.coverLettersSave, input),
     generateDraft: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersGenerateDraft, opportunityId),
     review: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersReview, opportunityId),
+    rescore: (opportunityId) => ipcRenderer.invoke(IPC.coverLettersRescore, opportunityId),
+    onProgress: (listener) => {
+      const handler = (_e: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
+      ipcRenderer.on(IPC.coverLettersProgress, handler)
+      return () => ipcRenderer.removeListener(IPC.coverLettersProgress, handler)
+    },
     export: (opportunityId, format) => ipcRenderer.invoke(IPC.coverLettersExport, opportunityId, format),
     getBannedPhrases: () => ipcRenderer.invoke(IPC.lettersGetBanned),
     saveBannedPhrases: (list) => ipcRenderer.invoke(IPC.lettersSaveBanned, list)

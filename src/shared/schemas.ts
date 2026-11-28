@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue, isValidIsoDate } from './letters'
-import { AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
+import { AI_PROVIDERS, OPPORTUNITY_STATUSES, RUBRIC_CRITERIA, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -285,6 +285,35 @@ export const reviewResponseSchema = z.object({
       })
     )
     .max(12)
+})
+
+/** AI: every factual claim in a letter and where it comes from (REQ-CLG-19). */
+export const claimTraceSchema = z.object({
+  claims: z
+    .array(
+      z.object({
+        claim: z.string().trim().min(1).max(400),
+        source: z.enum(['resume', 'student', 'posting', 'dossier', 'none']),
+        evidence: z.string().max(400).default('')
+      })
+    )
+    .max(40)
+})
+
+/** AI: the independent critic's rubric scores (REQ-CLG-19a, REQ-CLG-20). */
+export const criticSchema = z.object({
+  criteria: z
+    .array(
+      z.object({
+        criterion: z.enum(RUBRIC_CRITERIA),
+        score: z.number().int().min(1).max(4),
+        reason: z.string().trim().min(1).max(300),
+        quote: z.string().max(800).optional(),
+        fix: z.string().max(400).optional()
+      })
+    )
+    .length(4)
+    .refine((list) => new Set(list.map((c) => c.criterion)).size === 4, 'Score each of the four criteria exactly once.')
 })
 
 /** YYYY-MM-DD that names a real calendar day (rejects 2027-02-30, which Date would roll over). */

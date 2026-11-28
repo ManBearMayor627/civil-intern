@@ -133,6 +133,7 @@ export function registerIpcHandlers(): void {
   handle(IPC.coverLettersSave, (_e, input) => letters.saveLetter(saveLetterSchema.parse(input)))
   handle(IPC.coverLettersGenerateDraft, (_e, id) => letters.generateDraft(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersReview, (_e, id) => letters.reviewLetter(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersRescore, (_e, id) => letters.rescoreLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersExport, (e, id, format) =>
     letters.exportLetter(
       opportunityIdSchema.parse(id),

@@ -385,8 +385,36 @@ export interface ManualImportInput {
 
 // --- Cover Letter Workshop (Milestone 4) -------------------------------------------
 
-export const SUGGESTION_CATEGORIES = ['Firm-Specific', 'Technical Fit', 'Clarity', 'Tone'] as const
-export type SuggestionCategory = (typeof SUGGESTION_CATEGORIES)[number]
+/** The Guide's four scorecard criteria (REQ-CLG-20). Review suggestions are grouped by them (REQ-CLG-22). */
+export const RUBRIC_CRITERIA = ['specificity', 'proof', 'voice', 'structure'] as const
+export type RubricCriterion = (typeof RUBRIC_CRITERIA)[number]
+export const RUBRIC_INFO: Record<RubricCriterion, { label: string; short: string; scale: string }> = {
+  specificity: {
+    label: 'Company and Role Specificity',
+    short: 'Specificity',
+    scale: '4: names a specific project, practice area or office of this firm and ties it to the role. 1: could be sent to any firm.'
+  },
+  proof: {
+    label: 'Technical and Practical Proof',
+    short: 'Proof',
+    scale: '4: one concrete project, lab or job with the tools used and what came of it. 1: only claims of skills.'
+  },
+  voice: {
+    label: 'Voice and Authenticity',
+    short: 'Voice',
+    scale: '4: sounds like a capable, curious student; plain and genuine. 1: clichés, flattery or inflated claims.'
+  },
+  structure: {
+    label: 'Structure and Conciseness',
+    short: 'Structure',
+    scale: '4: clear paragraphs in a logical order, skimmable in 20 seconds, no filler. 1: rambling or disorganized.'
+  }
+}
+/** A total below this, or any criterion below 3, means the letter needs work (REQ-CLG-19b, 21). */
+export const SCORE_TARGET = { total: 13, min: 3 }
+
+export const SUGGESTION_CATEGORIES = RUBRIC_CRITERIA
+export type SuggestionCategory = RubricCriterion
 export type SuggestionStatus = 'pending' | 'applied' | 'dismissed'
 
 export interface LetterSuggestion {
@@ -399,13 +427,60 @@ export interface LetterSuggestion {
   status: SuggestionStatus
 }
 
+export type ClaimSource = 'resume' | 'student' | 'posting' | 'dossier' | 'none'
+
+export interface CriterionScore {
+  criterion: RubricCriterion
+  /** 1–4. */
+  score: number
+  reason: string
+  /** For scores below 4: the exact sentence responsible, and one concrete fix. */
+  quote?: string
+  fix?: string
+}
+
+/** The review loop's verdict on a letter (REQ-CLG-19–21). */
+export interface LetterScorecard {
+  criteria: CriterionScore[]
+  /** Sum of the four scores, out of 16. */
+  total: number
+  /** Factual claims with no supporting source (REQ-CLG-19). */
+  unsourcedClaims: string[]
+  /** How many claims the trace checked. */
+  claimCount: number
+  /** Ids of the quality gates that failed on the scored text. */
+  failedGates: string[]
+  /** Revision rounds the review loop ran before releasing (0–2). */
+  revisions: number
+  /** Set when no version passed the must-pass checks (REQ-CLG-19c). */
+  warning: string | null
+  /** True when the student rescored after editing. */
+  rescored: boolean
+  /** The exact text that was scored, so the Workshop knows when it was edited since. */
+  scoredContent: string
+  scoredAt: string
+}
+
 export interface CoverLetter {
   id: string
   opportunityId: string
   title: string
   content: string
   suggestions: LetterSuggestion[]
+  scorecard: LetterScorecard | null
   updatedAt: string
+}
+
+/** The stages of the pre-release review loop, for the Workshop's live progress list (REQ-CLG-19d). */
+export const LETTER_STEPS = ['drafting', 'checking', 'revising', 'done'] as const
+export type LetterStep = (typeof LETTER_STEPS)[number]
+
+/** Pushed from Main while a draft or rescore runs; step null when it ends. */
+export interface LetterProgress {
+  opportunityId: string
+  step: LetterStep | null
+  /** One line, e.g. "Round 1 of 2: fixing 3 problems". */
+  detail: string | null
 }
 
 export interface CoverLetterSummary {
@@ -421,6 +496,8 @@ export interface DraftResult {
   unsupportedTerms: string[]
   /** Recommended Profile fields that were empty, and the part of the letter they'd improve. */
   suggestedDetails: { field: string; effect?: string }[]
+  /** Set when the draft was written but the review loop couldn't finish (e.g. network loss). */
+  reviewError: string | null
 }
 
 export interface ReviewResult {
@@ -522,6 +599,10 @@ export interface CivilInternApi {
     generateDraft(opportunityId: string): Promise<Result<DraftResult>>
     /** Structured edit suggestions for the saved letter text (REQ-CL-03). */
     review(opportunityId: string): Promise<Result<ReviewResult>>
+    /** Re-runs the gates, claim trace and critic on the saved text; never changes it (REQ-CLG-20a). */
+    rescore(opportunityId: string): Promise<Result<CoverLetter>>
+    /** Listens for the review loop's live stages; returns a function that stops listening. */
+    onProgress(listener: (progress: LetterProgress) => void): () => void
     /** Writes a business letter and opens the OS save dialog (REQ-CL-07). */
     export(opportunityId: string, format: ExportFormat): Promise<Result<ExportResult>>
     /** The student's banned-phrase list (defaults until they change it; REQ-CLG-18a). */

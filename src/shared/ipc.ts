@@ -39,6 +39,8 @@ export const IPC = {
   coverLettersSave: 'coverLetters:save',
   coverLettersGenerateDraft: 'coverLetters:generateDraft',
   coverLettersReview: 'coverLetters:review',
+  coverLettersRescore: 'coverLetters:rescore',
+  coverLettersProgress: 'coverLetters:progress',
   coverLettersExport: 'coverLetters:export',
   linksOpenExternal: 'links:openExternal',
   appInfo: 'app:info'
