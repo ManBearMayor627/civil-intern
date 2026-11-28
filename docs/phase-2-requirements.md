@@ -1,6 +1,6 @@
 # CivilIntern: Phase 2 Requirements (Draft for Discussion)
 
-**Status:** Draft, November 28, 2026. Not yet agreed for build. Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
+**Status:** Draft, November 28, 2026. Next build: Phases 1–3; Phase 2 has two open questions (§8). Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
 **Replaces:** in the letter doc, build steps 4 and 5 (§8), the Experience Bank and Letter Brief designs (§3.2, §3.3) and REQ-CLG-02–05. Those requirements are carried forward here, expanded. REQ-CLG-24 (Copy text) moves to Phase 4.
 
 ---
@@ -24,28 +24,28 @@ Help students across the whole search, not only the cover letter:
 
 ## 3. Build order
 
-| Phase | What | Why this order | Size |
-|---|---|---|---|
-| 1 | **Skills check:** Profile skills vs. the resume | Quick and free (no AI); fixes a hidden inconsistency | Small |
-| 2 | **Resume improvement and tailoring** (Option B) | Highest impact during application season | Medium |
-| 3 | **Experience and Story Bank** (was letter step 4) | Serves letters now and interviews later; fields decided before build | Large |
-| 4 | **Letter Brief with focus point, plus Copy text** (was letter step 5) | Small additions to planned work | Medium |
-| 5 | **Contacts and meetings log, then thank-you letters** | Needed by January, when interviews start | Medium |
-| 6 | **Mock interviews** | Builds on the Story Bank and contacts | Large |
+| Phase | What | Size |
+|---|---|---|
+| 1 | **Skills from the resume** (replaces the hand-picked list) | Small |
+| 2 | **Resume improvement and tailoring** (Option B) | Medium |
+| 3 | **Experience Bank**, light and optional | Medium |
+| Later | Letter Brief, Copy text, story developer, contacts and thank-you notes, mock interviews (§7) | — |
 
 ---
 
-## 4. Phase 1: Skills check
+## 4. Phase 1: Skills from the resume
 
-**Today:** the Profile skills list (`skills_json`, REQ-PROF-03) isn't used by any AI feature or check, and nothing compares it with the resume. A skill picked in Profile but missing from the resume is flagged as "invented" when it appears in a letter.
+**Today:** Profile has a separate, hand-picked skills list (`skills_json`, REQ-PROF-03). Nothing else in the app uses it, and it can disagree with the resume.
 
-- **REQ-SKL-01:** WHEN the student opens Profile, OR saves the Master Resume or the skills list, the application shall compare the skills list with the Master Resume and show two lists: **In your skills but not on your resume**, and **On your resume but not in your skills**.
-- **REQ-SKL-02:** The comparison shall be plain code (no AI and no cost). It shall match names case-insensitively and tolerate spacing and punctuation differences ("Civil3D" = "Civil 3D"), using the same software list as the quality checks.
-- **REQ-SKL-03:** For each item on your resume but not in your skills, the application shall offer **Add to my skills** in one click.
-- **REQ-SKL-04:** For each item in your skills but not on your resume, the application shall explain that letters and resume suggestions can't mention it until it's on the resume, and offer **Remove from my skills**. It shall never add anything to the resume.
-- **REQ-SKL-05:** Profile skills shall never count as support in the honesty checks (Gate 1, the claim trace, resume suggestions).
+**Decided (November 28, 2026):** the resume is the source of truth, so the separate pick list goes away. The skills shown in Profile are read from the resume.
 
-**Ramifications:** none outside Profile. Phase 3 extends REQ-SKL-01 with a third list (tools in the Story Bank but not on the resume).
+- **REQ-SKL-01:** The Profile shall show **Skills on your resume**: the software, tools, codes and standards, and test methods found in the Master Resume, grouped by kind. It shall be read-only, and refresh whenever the Master Resume changes.
+- **REQ-SKL-02:** Finding skills shall be plain code (no AI and no cost), using the same software, credential and standards lists as the quality checks, matching case-insensitively and tolerating spacing differences ("Civil3D" = "Civil 3D").
+- **REQ-SKL-03:** To add or remove a skill, the student edits the resume (in their own file, then re-uploads, or in the app's resume text). The Profile shall say so.
+- **REQ-SKL-04:** The hand-picked skills list shall be removed from Profile. Any skills already saved there that aren't on the resume shall be shown once, as "Not on your resume: add them to your resume if they're real", then dropped.
+- **REQ-SKL-05:** This replaces the skills part of REQ-PROF-03 in `SPEC.md`.
+
+**Ramifications:** none outside Profile; no other feature reads the old list.
 
 ---
 
@@ -78,107 +78,53 @@ One master resume, improved once, plus small per-application tailoring tips. **T
 
 ---
 
-## 6. Phase 3: Experience and Story Bank (replaces REQ-CLG-02, 03, 05)
+## 6. Phase 3: Experience Bank (replaces REQ-CLG-02, 03, 05)
 
-The letter doc's Experience Bank, designed from the start to also serve interviews. Each entry is a story in the standard interview shape (Situation, Task, Action, Result), written in the student's words.
+**Decided (November 28, 2026):** keep it light. Asking students to write detailed interview stories before they can draft a letter is a friction point. The bank is **optional and never blocks a letter**; "Fill from my resume" does most of the typing. Interview-story features are potential enhancements (§10).
 
 ### 6.1 Fields
 
-| Field | Tier | Used in | Notes |
-|---|---|---|---|
-| Title | Required | All | e.g. "Campus intersection redesign" |
-| Type | Required | All | Course project, Lab, Capstone / senior design, Research, Club / competition, Internship, Job (any field), Volunteer, Personal project |
-| When | Recommended | Letters, interviews | Term or dates |
-| Situation / challenge | Recommended | Letters, interviews | What needed solving, and what made it hard |
-| What I did | **Required** | Letters, interviews | The student's own actions, in their words |
-| Result | Recommended | Letters, interviews | Outcome or deliverable; numbers where real |
-| What I learned / would do differently | Optional | Letters, interviews | The insight that makes a 4/4 letter and a strong interview answer |
-| Tools and methods | Recommended | Letters, Phase 1 | Software, codes and standards, test methods |
-| Traits shown | Optional | Letters | Teamwork, Safety, Constructability, Code awareness, Reliability, Self-taught a tool, Handled ambiguity, Leadership, Client contact |
-| Interview questions it answers | Optional | Interviews | Themes: Teamwork, Conflict, Failure or mistake, Leadership, Deadline pressure, Safety, Learning something new, Technical problem-solving |
-| Two-minute version | Optional | Interviews | A spoken-length summary, written or tightened from the fields above |
-| Sub-disciplines | Optional | Letters | Tags to match postings |
+| Field | Tier | Notes |
+|---|---|---|
+| Title | Required | e.g. "Campus intersection redesign" |
+| Type | Required | Course project, Lab, Capstone / senior design, Research, Club / competition, Internship, Job (any field), Volunteer, Personal project |
+| When | Optional | Term or dates |
+| What I did | **Required** | The student's own actions, in their words. Pre-filled from the resume. |
+| Why it mattered / what I learned | Recommended | The one thing a resume leaves out, and what lifts a letter to 4/4 |
+| Result | Optional | Outcome or deliverable; numbers where real |
+| Tools and methods | Optional | Pre-filled from the resume |
 
 ### 6.2 Requirements
 
-- **REQ-BANK-01** *(was REQ-CLG-02)*: The application shall provide an Experience and Story Bank, reachable from Profile, where the student can add, edit, reorder and delete entries with the fields in §6.1.
+- **REQ-BANK-01** *(was REQ-CLG-02)*: The application shall provide an Experience Bank, reachable from Profile, where the student can add, edit, reorder and delete entries with the fields in §6.1.
 - **REQ-BANK-02** *(was REQ-CLG-03)*: WHEN the student chooses **Fill from my resume**, the application shall propose entries extracted from the Master Resume only, validated against a Zod schema, and add an entry only after the student confirms it.
-- **REQ-BANK-03 (story developer):** WHEN the student clicks **Help me develop this story** on an entry, the application shall ask 2–4 follow-up questions about what's missing (for example "What went wrong, and what did you change?" or "What was the result in numbers?"). The student answers in their own words. The AI may then suggest tightened wording for the fields, built only from the student's answers.
-- **REQ-BANK-04:** WHERE an entry has Situation, What I did and Result, the application shall offer **Draft my two-minute version**, built only from the entry's own fields, for the student to edit.
-- **REQ-BANK-05** *(was REQ-CLG-05)*: WHEN a Letter Brief opens (Phase 4), the application shall suggest the one or two entries that best match the posting, and let the student change the choice.
-- **REQ-BANK-06:** Bank entries shall count as sources in the honesty checks: Gate 1 accepts tools named in the bank, and the claim trace adds a "bank" source.
-- **REQ-BANK-07:** The Profile skills check (REQ-SKL-01) shall add a third list: **Tools in your Story Bank but not on your resume**, with a reminder to add them to the resume if they're real.
-- **REQ-BANK-08:** The letter readiness check shall recommend at least one technical entry and one work entry, as in the letter doc §3.2.
+- **REQ-BANK-03:** The bank shall be optional. Drafting a letter shall never be blocked by an empty bank; without it, letters use the resume as today.
+- **REQ-BANK-04** *(was REQ-CLG-05)*: WHEN the student drafts a letter, the application shall pick the one or two entries that best match the posting, show which ones it used, and let the student change the choice.
+- **REQ-BANK-05:** Bank entries shall count as sources in the claim trace (a "bank" source). Tools and skills still count only if they're on the resume (REQ-SKL).
+- **REQ-BANK-06:** WHERE an entry has no "Why it mattered", the application shall show it as a gentle prompt ("Add one sentence on why this mattered for stronger letters"), never as a blocker.
 
-**Ramifications:**
-- The claim trace schema, the writer's sources and Gate 1's support text all gain the bank. This is the largest change to the letter engine since step 3.
-- Letters can then mention a tool from the bank that isn't on the resume. REQ-BANK-07 nudges the student to add it to the resume, so what the letter says and what the resume shows stay aligned.
+**Ramifications:** the claim trace gains a "bank" source and the writer gets the chosen entries. Because tools must still be on the resume, Gate 1 doesn't change.
 
 ---
 
-## 7. Phase 4: Letter Brief with focus point, plus Copy text (replaces REQ-CLG-04)
+## 7. Potential enhancements (later; not in the next build)
 
-The letter doc's Brief (§3.3) with three additions: a richer focus picker, the "why it matters to me" prompt, and student-entered firm facts counting as sources.
+Kept as notes from the November 28, 2026 discussion, to address after Phases 1–3. Full draft wording is in this file's git history (commit `3f1e537`).
 
-- **REQ-BRF-01** *(was REQ-CLG-04)*: The application shall provide a Letter Brief per opportunity as a collapsible "Before we write" panel above the editor, with the fields in the letter doc §3.3, pre-filling the office from the opportunity.
-- **REQ-BRF-02 (focus point):** The Brief shall offer a **Focus on** picker listing what the firm research found (projects, accomplishments, products or services, practice areas), plus **Something else**, where the student describes their own item and may add a source link.
-- **REQ-BRF-03 (why it matters):** WHEN the student picks a focus point, the application shall ask **Why does this matter to you?** If the answer is blank, the application shall warn that the opening will be more generic, and let the student generate anyway.
-- **REQ-BRF-04:** IF no focus point is picked, THEN the draft shall stay broader (as today: a cited dossier project, chosen by the writer).
-- **REQ-BRF-05:** Brief entries shall count as sources in the claim trace (a "brief" source): the student's own firm item, why-it-matters text, personal connection and recipient name.
-- **REQ-BRF-06** *(was REQ-CLG-24)*: The Workshop shall provide **Copy text**, which copies the full letter as plain text and confirms with a short "Copied" message.
-- **REQ-BRF-07:** The exported header shall use the Brief's recipient name and title when given (completes REQ-CLG-23).
-
-**Ramifications:**
-- The writer is told to build the opening around the focus point and the student's reason, so the critic's Specificity score can reach 4/4 from the student's own words, not only the dossier.
-- A student-entered firm fact can't be verified by the app. The link field and the "brief" source label make it clear it came from the student.
+- **Letter Brief with a focus point** (was letter step 5, REQ-CLG-04): a "Before we write" panel per application with the recipient's name, a personal connection, and a **Focus on** picker for a project, accomplishment or product the research found (or the student's own item with a link), followed by **Why does this matter to you?** Student entries count as sources.
+- **Copy text** (REQ-CLG-24): copy the whole letter for pasting into online forms. Small; could be pulled forward at any time.
+- **Story developer for interviews:** extra Experience Bank fields (Situation, interview themes, two-minute version) and a **Help me develop this story** helper that asks follow-up questions.
+- **Contacts and meetings log, interview prep sheet, thank-you notes:** who the student met, notes, a prep page before interviews, and 100–200 word thank-you notes that cite a point from the meeting. Copy-and-paste only, no email sending.
+- **Mock interviews:** text first, 5–8 questions per session, feedback using only the student's own facts, and a cost estimate before starting. Voice later.
 
 ---
 
-## 8. Phase 5: Contacts and meetings log, then thank-you letters
-
-### 8.1 Contacts and meetings
-
-- **REQ-CON-01:** The application shall keep a contacts list: name, title, firm, how we met, and optionally email and LinkedIn URL (validated as http/https before opening).
-- **REQ-CON-02:** The application shall keep a meetings log per opportunity: date, type (career fair, info session, coffee chat, phone screen, interview round 1, round 2, site visit), the contacts present, discussion notes and follow-ups.
-- **REQ-CON-03:** WHEN an opportunity moves to **Interviewing**, the application shall offer to log the interview.
-- **REQ-CON-04:** The Letter Brief's personal connection (Phase 4) shall offer **Pick from my contacts**.
-- **REQ-CON-05 (interview prep):** WHEN the student opens a meeting marked as an upcoming interview, the application shall show a one-page prep sheet: earlier notes with this firm, the people they'll meet, the dossier highlights and the Story Bank entries that best match the posting. Plain assembly, with an optional AI summary.
-
-### 8.2 Thank-you letters
-
-- **REQ-TY-01:** WHEN a meeting is logged, the application shall offer **Write a thank-you note** for each contact present, and remind the student that it's best sent within 24 hours.
-- **REQ-TY-02:** A thank-you note shall be 100–200 words, address the contact by name, and refer to at least one specific point from the meeting notes. IF the notes are empty, THEN the application shall ask for one discussion point before drafting.
-- **REQ-TY-03:** Thank-you notes shall use the same writer rules, banned phrases, Gate 1 and claim trace (adding a "notes" source), with a short review loop (one revision at most).
-- **REQ-TY-04:** Thank-you notes shall offer Copy text, for pasting into email.
-
-**Ramifications:**
-- Meeting notes contain other people's names and words. They stay local, and are sent to the AI provider only when the student drafts a thank-you note or prep summary. The panel shall say so.
-- This adds the first data about people other than the student: new tables (contacts, meetings) and a database migration.
-
----
-
-## 9. Phase 6: Mock interviews
-
-- **REQ-MOCK-01:** WHEN the student starts a mock interview for an opportunity, the application shall offer session types: Behavioral (from Story Bank themes), Technical (sub-discipline basics and resume claims) and Firm-specific (dossier and posting).
-- **REQ-MOCK-02:** A session shall ask one question at a time, 5–8 questions in total, as a text conversation. The student types their answer.
-- **REQ-MOCK-03:** After each answer, the application shall give feedback on structure (Situation, Task, Action, Result), specificity, length and honesty (matches the Story Bank and resume), and one concrete improvement using only the student's own facts.
-- **REQ-MOCK-04:** The application shall never offer a "model answer" containing experience the student doesn't have. Example answers may only reshape the student's own Story Bank entries.
-- **REQ-MOCK-05:** At the end, the application shall show a session summary (strongest and weakest answers, stories worth developing) and save it with the opportunity.
-- **REQ-MOCK-06:** The application shall show an estimated cost before starting a session (multi-turn sessions cost more than a letter).
-
-**Ramifications:** a new conversational screen, the largest UI piece in this plan. Voice practice is deferred (§11).
-
----
-
-## 10. Open questions
+## 8. Open questions
 
 1. **Phase 2:** Should accepting a master-resume suggestion change the app's saved resume text right away (as written in REQ-RES-04), or only collect the change for the student to apply in their own file and re-upload?
 2. **Phase 2:** Should **Improve my resume** look at all saved opportunities, or let the student choose which (for example only Construction Management postings)?
-3. **Phase 3:** Is "Interview questions it answers" worth asking for at entry time, or should the app infer the themes when interview prep starts?
-4. **Phase 5:** Should thank-you notes go out by email from the app (needs an email connection), or only be copied? This draft assumes copy only.
-5. **Phase 6:** Text only to start, as written, with voice practice later?
 
-## 11. Deferred
+## 9. Deferred
 
 - **Full tailored resume per application (Option C):** stored copies, formatting and export. Revisit if students want the app to hold their files.
 - **Re-upload reminder** when the in-app resume text and the student's file may have drifted apart.
