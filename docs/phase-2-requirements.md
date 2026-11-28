@@ -1,6 +1,6 @@
 # CivilIntern: Phase 2 Requirements (Draft for Discussion)
 
-**Status:** Draft, November 28, 2026. Next build: Phases 1–3; Phase 2 has two open questions (§8). Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
+**Status:** Draft, November 28, 2026. Next build: Phases 1–3, decisions recorded; requirements to be tightened before building. Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
 **Replaces:** in the letter doc, build steps 4 and 5 (§8), the Experience Bank and Letter Brief designs (§3.2, §3.3) and REQ-CLG-02–05. Those requirements are carried forward here, expanded. REQ-CLG-24 (Copy text) moves to Phase 4.
 
 ---
@@ -15,7 +15,7 @@ Help students across the whole search, not only the cover letter:
 
 ## 2. Principles (apply to every phase)
 
-- **The Master Resume is the source of truth.** Employers only ever see the resume, so every honesty check compares against it (plus the student's own Experience and Story Bank and Letter Brief entries, where stated below). Profile settings never count as proof.
+- **The Base resume is the source of truth.** Employers only ever see a resume, so every honesty check compares against the student's complete Base resume (plus their own Experience Bank entries, where stated below). Sub-discipline versions may reorder, reword or cut the Base, never add to it. Profile settings never count as proof.
 - **Nothing invented.** AI may reorder, cut, reword or ask questions. It never adds experience, skills, tools, numbers or credentials the student didn't provide.
 - **Suggestions, not silent edits.** Every AI change is shown as a suggestion the student accepts or dismisses, as in Review & Tailor today.
 - **The student's own words.** Where a feature asks the student to explain something ("why this matters to me", "what I did"), the AI may tighten the wording but never replaces the meaning.
@@ -27,7 +27,7 @@ Help students across the whole search, not only the cover letter:
 | Phase | What | Size |
 |---|---|---|
 | 1 | **Skills from the resume** (replaces the hand-picked list) | Small |
-| 2 | **Resume improvement and tailoring** (Option B) | Medium |
+| 2 | **Resumes by sub-discipline, star ratings, improvement and tailoring** (Option B) | Large |
 | 3 | **Experience Bank**, light and optional | Medium |
 | Later | Letter Brief, Copy text, story developer, contacts and thank-you notes, mock interviews (§7) | — |
 
@@ -39,7 +39,7 @@ Help students across the whole search, not only the cover letter:
 
 **Decided (November 28, 2026):** the resume is the source of truth, so the separate pick list goes away. The skills shown in Profile are read from the resume.
 
-- **REQ-SKL-01:** The Profile shall show **Skills on your resume**: the software, tools, codes and standards, and test methods found in the Master Resume, grouped by kind. It shall be read-only, and refresh whenever the Master Resume changes.
+- **REQ-SKL-01:** The Profile shall show **Skills on your resume**: the software, tools, codes and standards, and test methods found in the Master Resume (the Base resume after Phase 2), grouped by kind. It shall be read-only, and refresh whenever it changes.
 - **REQ-SKL-02:** Finding skills shall be plain code (no AI and no cost), using the same software, credential and standards lists as the quality checks, matching case-insensitively and tolerating spacing differences ("Civil3D" = "Civil 3D").
 - **REQ-SKL-03:** To add or remove a skill, the student edits the resume (in their own file, then re-uploads, or in the app's resume text). The Profile shall say so.
 - **REQ-SKL-04:** The hand-picked skills list shall be removed from Profile. Any skills already saved there that aren't on the resume shall be shown once, as "Not on your resume: add them to your resume if they're real", then dropped.
@@ -49,32 +49,53 @@ Help students across the whole search, not only the cover letter:
 
 ---
 
-## 5. Phase 2: Resume improvement and tailoring (Option B)
+## 5. Phase 2: Resumes by sub-discipline, improvement and tailoring (Option B)
 
-One master resume, improved once, plus small per-application tailoring tips. **The app does not store a copy of the resume per application.** (Option C, full tailored copies inside the app, is deferred; see §11.)
+**Decided (November 28, 2026):**
+- A student keeps a **Base** resume plus an optional version per sub-discipline they target (up to 3).
+- The app picks the matching version for each posting automatically, falling back to the Base.
+- **Improve my resume** works on one resume at a time, learning from that sub-discipline's top 3–4 postings, chosen by a **star rating**.
+- Accepting a suggestion changes nothing in the app: it goes on a to-do list, the student edits their own file and uploads it again.
+- The app never stores a resume per application. (Option C, full tailored copies, is deferred; see §9.)
 
-### 5.1 Improve the master resume
+### 5.1 My resumes
 
-- **REQ-RES-01:** WHEN the student clicks **Improve my resume** in Profile, the application shall review the Master Resume against the requirements of all saved opportunities and their fit checks, using the analysis model, and return 3–10 suggestions validated against a Zod schema. Each suggestion has a type (Wording, Framing, Order or Skills), the exact original text, the replacement and a one-sentence reason.
-- **REQ-RES-02:** The application shall show **patterns across postings** with each relevant suggestion, for example "6 of your 9 saved postings mention field engineering".
-- **REQ-RES-03:** IF a suggestion adds a tool, skill, credential, number, employer, date or experience that the Master Resume doesn't contain, THEN the application shall drop it before showing it (the same screens as review suggestions: unsupported terms, banned phrases). A suggestion may reword, reframe, reorder or cut.
-- **REQ-RES-04:** WHEN the student accepts a suggestion, the application shall apply it to the Master Resume text saved in the app and remind the student to make the same change in their own resume file. The student can undo it. Dismissed suggestions are not shown again for the same text.
-- **REQ-RES-05:** The application shall provide **Copy my changes**, which copies a plain list of the accepted changes ("Replace … with …") for updating their own file.
-- **REQ-RES-06:** WHEN the Master Resume changes, existing fit checks shall show as out of date (existing `resumeUpdatedAt` behavior).
+- **REQ-RES-01:** Profile shall have a **My resumes** section holding one **Base** resume (required, the complete record of everything the student has done) and up to 3 **sub-discipline versions**, each uploaded as its own `.pdf` or `.docx` (same extraction and paste fallback as REQ-PROF-01–02) and tagged with one or more sub-disciplines. A sub-discipline may belong to only one version.
+- **REQ-RES-02:** The existing Master Resume shall become the Base on upgrade, with no action from the student.
+- **REQ-RES-03 (matching):** For every fit check, letter draft, letter check and tailoring tip, the application shall use the version tagged with the posting's sub-discipline, and the Base when none matches. The opportunity shall show which resume it uses ("Uses your Structural resume").
+- **REQ-RES-04 (honesty):** All honesty checks (Gate 1, the claim trace, resume suggestions) shall compare against the **Base**. WHEN a sub-discipline version is uploaded or replaced, the application shall list anything in it that the Base doesn't contain ("Not in your Base resume: …") so the student can add it to the Base or remove it from the version.
+- **REQ-RES-05:** WHEN a resume is replaced, existing fit checks that used it shall show as out of date (existing `resumeUpdatedAt` behavior, per resume).
+- **REQ-RES-06:** Phase 1's **Skills on your resume** list shall show the Base's skills, with each version's differences noted.
 
-### 5.2 Tailor for one application
+### 5.2 Star ratings
 
-- **REQ-RES-07:** WHEN the student clicks **Tailoring tips** on an opportunity, the application shall return 3–5 small changes for this posting, each one of: reorder (move a project or bullet up), emphasize (lead with a skill or project), reword (use the posting's term for something the resume already shows) or cut (drop something irrelevant to make room). Validated against a Zod schema, analysis model.
-- **REQ-RES-08:** Tailoring tips shall never add anything the Master Resume doesn't contain (the REQ-RES-03 screens apply).
-- **REQ-RES-09:** The tips shall be saved per opportunity as a checklist the student ticks off as they edit their own file. No resume copy is stored.
-- **REQ-RES-10:** Each opportunity shall have a **Resume sent** record: a label or file name (e.g. "Resume_Skanska.docx"), the date and an optional note. My Applications shall show it.
+- **REQ-RES-07:** Each opportunity shall have a 1–5 star rating, shown in My Applications and on the opportunity.
+- **REQ-RES-08:** WHEN a fit check completes on an opportunity the student hasn't rated, the application shall set the stars from the match level: Strong 4, Moderate 3, Stretch 2. Stars the student set by hand shall never be overwritten.
+- **REQ-RES-09:** The student shall be able to change the stars at any time. Hand-set stars shall be marked as theirs.
+- **REQ-RES-10 (explained):** Next to the stars, the application shall explain in one line what they are for: "Stars tell the app which postings matter most to you. **Improve my resume** learns from your top-starred postings in each sub-discipline. Fit checks set them; change them anytime." The same text shall appear as a tooltip wherever stars appear.
+
+### 5.3 Improve one resume
+
+- **REQ-RES-11:** WHEN the student clicks **Improve this resume** on a sub-discipline version (or the Base), the application shall pre-select up to 4 postings in that sub-discipline (for the Base, across all), highest stars first and then the most recently saved, and let the student tick or untick them before running.
+- **REQ-RES-12:** The application shall review that resume against the chosen postings' requirements and fit checks, using the analysis model, and return 3–10 suggestions validated against a Zod schema. Each has a type (Wording, Framing, Order or Skills), the exact original text, the replacement, a one-sentence reason, and, where it applies, the pattern behind it ("3 of these 4 postings mention field engineering").
+- **REQ-RES-13:** IF a suggestion adds a tool, skill, credential, number, employer, date or experience that the Base doesn't contain, THEN the application shall drop it before showing it (the same screens as letter review suggestions). A suggestion may reword, reframe, reorder or cut.
+- **REQ-RES-14 (to-do list):** Accepting a suggestion shall not change any resume text in the app. Accepted suggestions go on that resume's **To-do list**, which the student ticks off while editing their own file, with **Copy my to-do list** for plain text. Dismissed suggestions are not shown again for the same text.
+- **REQ-RES-15:** WHEN the student uploads a new file for that resume, the application shall mark to-do items whose new text now appears as done, and clear the rest after asking.
+- **REQ-RES-16:** WHILE a resume has open to-do items, the application shall show a reminder on it ("3 changes to make in your file, then upload it again").
+
+### 5.4 Tailor for one application
+
+- **REQ-RES-17:** WHEN the student clicks **Tailoring tips** on an opportunity, the application shall return 3–5 small changes to the matched resume (REQ-RES-03) for this posting, each one of: reorder, emphasize, reword (using the posting's term for something the resume already shows) or cut. Validated against a Zod schema, analysis model.
+- **REQ-RES-18:** Tailoring tips shall never add anything the Base doesn't contain (the REQ-RES-13 screens apply).
+- **REQ-RES-19:** The tips shall be saved per opportunity as a checklist. No resume copy is stored.
+- **REQ-RES-20:** Each opportunity shall have a **Resume sent** record: which resume it started from, a label or file name (e.g. "Resume_Skanska.docx"), the date and an optional note. My Applications shall show it.
 
 **Ramifications:**
-- Letters, fact checks and tailoring all compare against the one master, so they stay consistent whichever version the student sends.
-- The extracted resume text in the app can drift from the student's own file if they edit one and not the other. REQ-RES-04 and 05 reduce this; a "re-upload" reminder could follow later.
-- Accepted master changes alter the text that letters are checked against, so a letter drafted before the change may show new flags. That is correct behavior.
+- **The biggest change in this phase:** every feature that reads "the Master Resume" today (fit check, letter draft, Review & Tailor, the five gates, the claim trace, the Workshop's live checks) must ask "which resume for this posting?", and the honesty checks must use the Base. The database stores one master today; it needs a resumes table (or a sub-discipline column on documents) and a migration that turns the current master into the Base.
+- Because the app's text changes only on upload, the app always matches the files the student actually has.
+- Stars become a new opportunity field, also useful later for sorting My Applications.
 
-**Cost:** one analysis call per **Improve my resume** and per **Tailoring tips**, about $0.01–0.03 each with default models.
+**Cost:** one analysis call per **Improve this resume** and per **Tailoring tips**, about $0.01–0.03 each with default models.
 
 ---
 
@@ -97,7 +118,7 @@ One master resume, improved once, plus small per-application tailoring tips. **T
 ### 6.2 Requirements
 
 - **REQ-BANK-01** *(was REQ-CLG-02)*: The application shall provide an Experience Bank, reachable from Profile, where the student can add, edit, reorder and delete entries with the fields in §6.1.
-- **REQ-BANK-02** *(was REQ-CLG-03)*: WHEN the student chooses **Fill from my resume**, the application shall propose entries extracted from the Master Resume only, validated against a Zod schema, and add an entry only after the student confirms it.
+- **REQ-BANK-02** *(was REQ-CLG-03)*: WHEN the student chooses **Fill from my resume**, the application shall propose entries extracted from the Base resume only, validated against a Zod schema, and add an entry only after the student confirms it.
 - **REQ-BANK-03:** The bank shall be optional. Drafting a letter shall never be blocked by an empty bank; without it, letters use the resume as today.
 - **REQ-BANK-04** *(was REQ-CLG-05)*: WHEN the student drafts a letter, the application shall pick the one or two entries that best match the posting, show which ones it used, and let the student change the choice.
 - **REQ-BANK-05:** Bank entries shall count as sources in the claim trace (a "bank" source). Tools and skills still count only if they're on the resume (REQ-SKL).
@@ -121,8 +142,7 @@ Kept as notes from the November 28, 2026 discussion, to address after Phases 1�
 
 ## 8. Open questions
 
-1. **Phase 2:** Should accepting a master-resume suggestion change the app's saved resume text right away (as written in REQ-RES-04), or only collect the change for the student to apply in their own file and re-upload?
-2. **Phase 2:** Should **Improve my resume** look at all saved opportunities, or let the student choose which (for example only Construction Management postings)?
+None for Phases 1–2 (all decided November 28, 2026).
 
 ## 9. Deferred
 
