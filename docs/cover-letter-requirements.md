@@ -1,6 +1,6 @@
 # CivilIntern: Cover Letter Generation Requirements (Draft for Discussion)
 
-**Status:** Agreed for build, November 27, 2026 (all open questions decided or parked). Extends `SPEC.md` §3.5 (REQ-CL-01–07). New requirements use the `REQ-CLG-` prefix and the same EARS notation as `SPEC.md`.
+**Status:** Agreed for build, November 27, 2026 (all open questions decided or parked). Build steps 1–3 of §8 done and code-reviewed, November 28, 2026; steps 4–5 not started. Extends `SPEC.md` §3.5 (REQ-CL-01–07). New requirements use the `REQ-CLG-` prefix and the same EARS notation as `SPEC.md`.
 **Source:** `cover_model/cover_letter_guidelines_rubric.md` (the "Guide"), which defines what a good internship cover letter looks like: five components with word budgets, a voice guide, banned phrases, five pass/fail gates and a 1–4 scoring rubric.
 
 ---
@@ -25,24 +25,27 @@ Not every field will have data. Each field below is marked:
 
 ## 2. What the app does today (gap analysis)
 
+*Updated November 28, 2026, after build steps 1–3 (§8). "Step" refers to the build order in §8.*
+
 | Guide item | Today | Gap |
 |---|---|---|
 | **Input 1: Job description** (role, requirements, software, office) | ✅ Posting text, extracted requirements (required / preferred), role, company, city | None. Office location is the posting's city. |
-| **Input 2: Base resume** (education, GPA, work, skills) | ✅ Master Resume text | GPA policy ("include only if 3.0+") is not applied. Academic standing and major aren't stored as fields. |
-| **Input 3: Extended Experience Bank** | ❌ | **New.** Biggest gap. Without it, drafts lean on resume bullets, which the Guide forbids ("No Resume Parroting"). |
-| **Input 4: Company and office context** | ✅ Firm Dossier: overview, specialties, software, cited projects | Firm-wide, not office-specific; no recent news. |
-| **Input 5: Human hook** (career fair, referral, city ties) | ❌ | **New**, per application. |
-| **Input 6: Logistics** (dates, graduation month, relocation, license, fieldwork) | ⚠️ Graduation **year** only | **New** profile fields. |
-| **Component 1: Header and salutation** (named person or team, never "To Whom It May Concern") | ⚠️ Export adds name, email, phone, university, date, "Hiring Manager", company, city. Drafts open with "Dear Hiring Manager," | Student's city/state is missing; no recipient name or team. |
-| **Components 2–5:** Hook, Technical Proof, Applied Context, Logistics and Close, with word budgets | ⚠️ Prompt asks for "3 or 4 body paragraphs, 250–380 words" | The five-section structure and budgets aren't specified. |
-| **Voice guide and banned phrases** | ⚠️ "No clichés or flattery" in the prompt | No banned-phrase list and no check. |
-| **Gate 1: No invented credentials** | ✅ Prompt rules, plus an automatic check for ~30 software names, GPA, PE, EIT, FE, OSHA, LEED, Dean's List | Design standards (AISC, ACI, ASCE 7, AASHTO…) aren't checked. |
-| **Gate 2: Word count 225–380** | ⚠️ Asked for, not checked | Needs a check. |
-| **Gate 3: Mandatory specificity** (≥1 firm or office reference, ≥1 technical artifact) | ❌ | Needs a check. |
-| **Gate 4: No resume parroting** | ❌ | Needs a check (phrase overlap with the resume). |
-| **Gate 5: No banned phrases** | ❌ | Needs a check. |
-| **Rubric (4 criteria, 1–4, aim for ≥3 each and ≥13/16)** | ⚠️ Review suggestions use 4 categories: Firm-Specific, Technical Fit, Clarity, Tone | No scores. The categories map almost one-to-one onto the rubric (§6). |
-| **Regenerate or revise on failure** | ❌ | Needs one automatic revision pass. |
+| **Input 2: Base resume** (education, GPA, work, skills) | ✅ Master Resume text; major, academic standing and GPA stored in Letter details; GPA mentioned only when allowed and 3.0+ (step 1) | None. |
+| **Input 3: Extended Experience Bank** | ❌ | **Step 4.** Drafts still work from resume bullets; the copy check (Gate 4) and the writer's rules keep them from parroting. |
+| **Input 4: Company and office context** | ✅ Firm Dossier: overview, specialties, software, cited projects | Firm-wide, not office-specific; no recent news (office research parked). |
+| **Input 5: Human hook** (career fair, referral, city ties) | ❌ | **Step 5** (Letter Brief). |
+| **Input 6: Logistics** (dates, graduation month, relocation, license, fieldwork) | ✅ Letter details in the Profile, with a readiness check before drafting (step 1) | None. |
+| **Component 1: Header and salutation** | ✅ Export header with the student's city and state; drafts open "Dear [Sub-discipline] Team," (step 1) | A named recipient needs the Letter Brief (step 5). |
+| **Components 2–5:** Hook, Technical Proof, Applied Context, Logistics and Close, with word budgets | ✅ Four-part structure with word budgets in the draft prompt (step 1) | None. |
+| **Voice guide and banned phrases** | ✅ Voice rules in the prompt, plus rules against parenthetical asides and filler sentences; editable banned-phrase list in Settings (step 2) | None. |
+| **Gate 1: No invented credentials** | ✅ Software, credentials and design standards checked against the resume (step 2) | None. |
+| **Gate 2: Word count 225–380** | ✅ Live count and check in the Workshop (step 2) | None. |
+| **Gate 3: Mandatory specificity** | ✅ Checks for a firm project, practice area or office, and a concrete project of the student's (step 2) | None. |
+| **Gate 4: No resume parroting** | ✅ Flags runs of 8+ words copied from the resume; employer names up to 9 words are allowed (step 2) | None. |
+| **Gate 5: No banned phrases** | ✅ Live check with the better alternative for each (step 2) | None. |
+| **Rubric (4 criteria, 1–4, aim for ≥3 each and ≥13/16)** | ✅ Scorecard from an independent hiring-manager critic, with quoted sentences and fixes; Rescore after editing; suggestions grouped by criterion (step 3) | None. |
+| **Regenerate or revise on failure** | ✅ Pre-release review loop: gates, claim trace and critic, up to 2 revision rounds (step 3) | None. |
+| **Copy text** (REQ-CLG-24) | ❌ | Not in any build step yet. Small; could go with step 5. |
 
 ---
 
@@ -219,8 +222,21 @@ Firm Dossier                ┘                                                 
 
 ## 8. Suggested build order
 
-1. **Profile Letter details plus logistics** (REQ-CLG-01, 06, 07, 11, 23). Small, and immediately fixes the header, salutation and closing paragraph.
-2. **Prompt rewrite to the five-component structure, plus the five gates and editable banned phrases** (REQ-CLG-08–10, 12–18a). Biggest quality jump for the effort.
-3. **Pre-release review loop, scorecard and rubric categories** (REQ-CLG-19–22).
-4. **Experience Bank with resume pre-fill** (REQ-CLG-02, 03, 05). The largest piece; unlocks 4/4 letters.
-5. **Letter Brief** (REQ-CLG-04).
+| Step | What | Requirements | Status |
+|---|---|---|---|
+| 1 | **Profile Letter details plus logistics.** Small, and immediately fixes the header, salutation and closing paragraph. | REQ-CLG-01, 06, 07, 11, 23 | ✅ Done, November 28, 2026 |
+| 2 | **Prompt rewrite to the five-component structure, plus the five gates and editable banned phrases.** Biggest quality jump for the effort. | REQ-CLG-08–10, 12–18a | ✅ Done, November 28, 2026 |
+| 3 | **Pre-release review loop, scorecard and rubric categories.** | REQ-CLG-19–22 | ✅ Done, November 28, 2026 |
+| 4 | **Experience Bank with resume pre-fill.** The largest piece; unlocks 4/4 letters. | REQ-CLG-02, 03, 05 | Not started |
+| 5 | **Letter Brief.** | REQ-CLG-04 | Not started |
+| — | **Copy text** button (not yet assigned to a step). | REQ-CLG-24 | Not started |
+
+### Decisions made during the build (November 28, 2026)
+
+- **Revising 3/4 scores (REQ-CLG-19b):** the loop also revises when the critic quotes a sentence with a fix for any criterion below 4, not only below 3, so clumsy or filler sentences are fixed before release.
+- **Closing thank-you:** a brief thank-you is expected and is not filler; the critic and Review & Tailor never suggest cutting it.
+- **Academic standing wording:** the writer is given one plain phrase ("rising senior") instead of explaining standing as of the internship summer.
+- **Review suggestions** pass the same checks as the letter (nothing invented, no new resume wording, no banned phrases), and are dropped otherwise.
+- **Design standards in suggestions** (AASHTO, ACI…) are dropped when the resume doesn't list them, per REQ-CLG-12 and 14.
+
+**Tested live:** a full draft for the Skanska USA mock opportunity ran 2 revision rounds and released at 5/5 gates and 16/16, with all 15 claims sourced.
