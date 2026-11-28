@@ -409,7 +409,7 @@ export const RUBRIC_INFO: Record<RubricCriterion, { label: string; short: string
     label: 'Structure and Conciseness',
     short: 'Structure',
     scale:
-      '4: clear paragraphs in a logical order, skimmable in 20 seconds, and every sentence adds a specific fact or insight. Score 3 or lower if any sentence is generic filler anyone could write, or if a list of items slows the reader. 1: rambling or disorganized.'
+      '4: clear paragraphs in a logical order, skimmable in 20 seconds, and every sentence adds a specific fact or insight. Score 3 or lower if any sentence is generic filler anyone could write, or if a list of items slows the reader. A brief closing thank-you is expected and is not filler. 1: rambling or disorganized.'
   }
 }
 /** A total below this, or any criterion below 3, means the letter needs work (REQ-CLG-19b, 21). */

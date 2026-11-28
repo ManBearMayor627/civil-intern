@@ -384,7 +384,7 @@ async function critique(letter: string, sources: string) {
 Score the <letter> from 1 to 4 on each of these four criteria:
 ${rubric}
 
-For each criterion give a one-line reason. For every score below 4, also copy the exact sentence from the <letter> that is most responsible ("quote", character for character) and give one concrete fix ("fix") that uses only facts in the sources. Never suggest adding anything the sources don't support. Be honest and specific; don't inflate scores. Check every sentence for awkward phrasing and generic filler, not just the opening.
+For each criterion give a one-line reason. For every score below 4, also copy the exact sentence from the <letter> that is most responsible ("quote", character for character) and give one concrete fix ("fix") that uses only facts in the sources. Never suggest adding anything the sources don't support. Be honest and specific; don't inflate scores. Check every sentence for awkward phrasing and generic filler, not just the opening. A brief closing thank-you (for example "Thank you for your time; I would welcome the chance to talk.") is expected in a cover letter and is not filler: don't mark it down or suggest cutting it.
 The student will read your reasons and fixes, so address them as "you" ("Your opening…"). Never refer to the student as he or she.`,
     prompt: `${sources}
 
@@ -618,7 +618,7 @@ export function reviewLetter(opportunityId: string): Promise<ReviewResult> {
 ${HONESTY_RULES}
 - A suggestion must never add a skill, tool, credential or experience that is not in the <resume>.
 - A replacement must not copy resume bullet points word for word; explain why the experience matters instead.
-- Look especially for awkward phrasing, parenthetical asides and generic filler sentences anyone could write. Offer a tighter, plainer rewrite, or an empty replacement to remove a sentence that adds nothing.
+- Look especially for awkward phrasing, parenthetical asides and generic filler sentences anyone could write. Offer a tighter, plainer rewrite, or an empty replacement to remove a sentence that adds nothing. Keep a brief closing thank-you; it is expected, not filler.
 ${bannedRule()}
 Return 3 to 8 suggestions. Each one:
 - category: the scorecard criterion it improves: "specificity" (Company and Role Specificity: connect to this firm's work, projects or office from the job description or dossier), "proof" (Technical and Practical Proof: better showcase a concrete project, lab or job from the resume, with tools and results), "voice" (Voice and Authenticity: plain, confident, genuine) or "structure" (Structure and Conciseness: order, concision, grammar).
