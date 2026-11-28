@@ -47,5 +47,6 @@ export const IPC = {
   coverLettersProgress: 'coverLetters:progress',
   coverLettersExport: 'coverLetters:export',
   linksOpenExternal: 'links:openExternal',
+  clipboardWriteText: 'clipboard:writeText',
   appInfo: 'app:info'
 } as const

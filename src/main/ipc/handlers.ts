@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { IPC } from '@shared/ipc'
 import type { AppError, Result } from '@shared/types'
@@ -152,6 +152,10 @@ export function registerIpcHandlers(): void {
   )
 
   handle(IPC.linksOpenExternal, (_e, url) => openExternalSafely(externalUrlSchema.parse(url)))
+  handle(IPC.clipboardWriteText, (_e, text) => {
+    clipboard.writeText(z.string().max(100_000).parse(text))
+    return null
+  })
 
   handle(IPC.appInfo, () => ({ version: app.getVersion(), dbPath: getDbPath(), platform: process.platform }))
 }

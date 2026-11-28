@@ -106,11 +106,11 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
       .filter((i) => i.status === 'todo')
       .map((i, n) => `${n + 1}. ${i.kind}: "${i.original}"\n   → ${i.change || 'Remove it.'}`)
     try {
-      await navigator.clipboard.writeText(`Changes for ${versionName(current)}:\n\n${lines.join('\n\n')}`)
+      await call(window.api.clipboard.writeText(`Changes for ${versionName(current)}:\n\n${lines.join('\n\n')}`))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError('Couldn’t copy to the clipboard. Click in the window and try again.')
+      setError('Couldn’t copy to the clipboard. Please try again.')
     }
   }
 

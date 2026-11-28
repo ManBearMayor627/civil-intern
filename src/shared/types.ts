@@ -707,6 +707,10 @@ export interface CivilInternApi {
   links: {
     openExternal(url: string): Promise<Result<OpenExternalResult>>
   }
+  clipboard: {
+    /** Copies plain text via Electron's clipboard in Main (the renderer has no clipboard permission). */
+    writeText(text: string): Promise<Result<null>>
+  }
   app: {
     info(): Promise<Result<{ version: string; dbPath: string; platform: string }>>
   }

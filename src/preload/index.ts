@@ -76,6 +76,9 @@ const api: CivilInternApi = {
   links: {
     openExternal: (url) => ipcRenderer.invoke(IPC.linksOpenExternal, url)
   },
+  clipboard: {
+    writeText: (text) => ipcRenderer.invoke(IPC.clipboardWriteText, text)
+  },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo)
   }
