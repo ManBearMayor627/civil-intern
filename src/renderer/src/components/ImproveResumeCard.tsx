@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, ClipboardCopy, Loader2, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Check, ClipboardCopy, HelpCircle, Loader2, Sparkles, TriangleAlert, X } from 'lucide-react'
 import type { Opportunity, ResumeChangeStatus, ResumePlan, ResumePlanItem } from '@shared/types'
 import { useApp } from '@/app-context'
 import { ApiError, call, errorMessage } from '@/lib/api'
@@ -121,12 +121,47 @@ export function ImproveResumeCard({ hasResume }: { hasResume: boolean }) {
           <Sparkles aria-hidden="true" className="size-5 text-primary" /> Improve my resume
         </CardTitle>
         <CardDescription>
-          Recruiters skim a resume in seconds, so what comes first should change with the kind of job. Pick a
-          sub-discipline, and the app suggests what to move up, emphasize, reword or cut, learned from your top-starred
-          postings in it. Suggestions you keep go on a to-do list for that version of your resume: make the changes in your
-          own file. Nothing is ever added that your resume doesn’t already show.
+          <strong className="text-foreground">Get your resume ready for each kind of job.</strong> The app suggests
+          changes; you make them in your own resume file. It never edits your resume.
         </CardDescription>
       </CardHeader>
+
+      <details className="group mb-5 rounded-lg border border-border">
+        <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <HelpCircle aria-hidden="true" className="size-4 text-muted-foreground" />
+          How this works
+        </summary>
+        <div className="space-y-3 border-t border-border px-4 py-3 text-sm">
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>
+              <strong>Make a copy of your resume for this sub-discipline</strong>, for example <code>Resume_Water.docx</code>.
+              Your Master Resume stays as it is.
+            </li>
+            <li>
+              <strong>Pick the sub-discipline and click Get suggestions.</strong> The app learns from your top-starred saved
+              postings in it (up to 4) and suggests what to move up, emphasize, reword or cut.
+            </li>
+            <li>
+              <strong>Add the ones you like to your to-do list.</strong> Nothing changes yet.
+            </li>
+            <li>
+              <strong>Make the changes in your copy</strong>, ticking each one off. <em>Copy my to-do list</em> helps.
+            </li>
+            <li>
+              <strong>Use that copy when you apply.</strong> Note which file you sent under <em>Resume sent</em> on the
+              posting.
+            </li>
+          </ol>
+          <p className="text-muted-foreground">
+            Suggestions only rearrange or reword what’s already on your Master Resume. They never add skills or experience,
+            so every version stays true.
+          </p>
+          <p className="text-muted-foreground">
+            Choosing <em>All my postings</em> improves the Master Resume itself. Upload it again after editing, and the app
+            ticks off the changes it can see.
+          </p>
+        </div>
+      </details>
 
       {!hasResume ? (
         <p className="text-sm text-muted-foreground">Upload your Master Resume above to get suggestions.</p>
