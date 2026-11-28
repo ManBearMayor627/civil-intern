@@ -1,6 +1,6 @@
 # CivilIntern: Phase 2 Requirements (Draft for Discussion)
 
-**Status:** Draft, November 28, 2026. Next build: Phases 1–3, decisions recorded; requirements to be tightened before building. Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
+**Status:** Draft, November 28, 2026. Next build: Phases 1–3, agreed November 28, 2026 (build detail in §6a). Extends `SPEC.md` and `docs/cover-letter-requirements.md` (the "letter doc"), using the same EARS notation.
 **Replaces:** in the letter doc, build steps 4 and 5 (§8), the Experience Bank and Letter Brief designs (§3.2, §3.3) and REQ-CLG-02–05. Those requirements are carried forward here, expanded. REQ-CLG-24 (Copy text) moves to Phase 4.
 
 ---
@@ -116,6 +116,60 @@ Help students across the whole search, not only the cover letter:
 - **REQ-BANK-06:** WHERE an entry has no "Why it mattered", the application shall show it as a gentle prompt ("Add one sentence on why this mattered for stronger letters"), never as a blocker.
 
 **Ramifications:** the claim trace gains a "bank" source and the writer gets the chosen entries. Because tools must still be on the resume, Gate 1 doesn't change.
+
+---
+
+## 6a. Build detail for Phases 1–3
+
+*Tightened November 28, 2026. Each phase is built, typechecked, code-reviewed and tested in the app before the next starts (CLAUDE.md workflow). Work happens on a new branch, `feat/resume-tools`, from `feat/cover-letters`.*
+
+### Phase 1: Skills from the resume
+
+**Screen:** Profile's "Technical software & skills" card becomes **Skills on your resume**, a read-only list grouped as *Software*, *Codes and standards*, *Field and lab methods* and *Credentials*. Below it: "To change these, update your resume and upload it again." With no resume: "Upload your Master Resume to see the skills it lists."
+
+**How skills are found:** plain matching against fixed lists in `src/shared/letterQuality.ts` (one list shared with the quality checks). The software list gains the names seen in saved postings: QGIS, RAM, Rhino, Grasshopper, HCSS, InfoWorks ICM, SRH-2D, Google Sheets, SketchUp, AutoTURN. A new field-and-lab list covers common test methods (total station, slump test, compaction / Proctor, sieve analysis, strain gauge, GPS / GNSS surveying, drone surveying). Anything on the resume that no list knows won't appear: a known limitation, fixed by extending the lists.
+
+**Data:** none new. The old `skills_json` column stays in the database (unused) so nothing breaks; old skills not found on the resume are shown once (REQ-SKL-04), then the notice is dismissed for good.
+
+**Errors and edge cases:** no resume (message above); a resume with no recognized skills ("We didn't find any skills we recognize. Check your resume's skills section"); the paste fallback works the same as upload.
+
+**Done when:** the test resume shows AutoCAD, Civil 3D, ArcGIS, QGIS, Bluebeam Revu, MATLAB, Excel, Python, total station, compaction, slump test and sieve analysis, and nothing it doesn't list; the old card is gone; typecheck, lint and build pass.
+
+### Phase 2: Stars, Improve my resume, tailoring tips
+
+**Screens:**
+- **Stars** on each opportunity card in My Applications and in its detail view, keyboard-operable (arrow keys), with the one-line explanation (REQ-RES-04).
+- **Improve my resume** card in Profile, under the resume: sub-discipline picker (the student's sub-disciplines from saved opportunities, plus **All**) → posting checklist (up to 4 pre-selected) → **Get suggestions** → suggestions with **Add to to-do list** / **Dismiss** → the to-do list per sub-discipline with check-offs and **Copy my to-do list**.
+- **Tailoring tips** and **Resume sent** in the opportunity's detail view, next to the fit check.
+
+**Data (one migration):** `opportunities.stars` (1–5 or null) and `stars_by_student` (flag); `opportunities.tailoring_json` (tips and their check-offs); `opportunities.resume_sent_json` (label, date, note); app setting `resume_todos` (to-do items by sub-discipline, with status and the resume version they were made against).
+
+**AI calls:** **Improve my resume** and **Tailoring tips** each use one analysis-model call through `aiService`, validated with Zod, with the same honesty screens as Review & Tailor (unsupported terms, banned phrases), plus a check that each suggestion's "original" text really appears in the resume. Both are added to the Settings cost estimate.
+
+**Errors and edge cases:** no resume → link to Profile; no saved postings in the chosen sub-discipline → "Save a posting in this sub-discipline first"; postings without extracted requirements are still usable (description only), with a note; no AI key, rate limits and network loss show the existing messages; a busy request can't be started twice.
+
+**Done when:**
+- A fit check sets stars, and hand-set stars survive another fit check.
+- **Improve my resume** for Construction Management on the test data suggests leading with the Fresco job, and offers nothing that isn't on the resume.
+- Accepting adds to the to-do list without changing the resume text.
+- Tailoring tips for Skanska build on the CM to-do list.
+- Code review done.
+
+### Phase 3: Experience Bank
+
+**Screen:** an **Experience Bank** page reached from Profile ("Your experiences: optional, makes letters stronger"). Entry list with add / edit / delete / reorder (keyboard: move up / move down buttons), an editor with the six fields, and **Fill from my resume** showing proposed entries to accept one by one.
+
+**Data (one migration):** `experiences` table (id, title, type, when, what_i_did, why_it_mattered, result, tools_json, sort_order, created_at, updated_at).
+
+**Letters:** the draft and the review loop get the one or two best-matching entries (picked by plain keyword overlap with the posting, no extra AI call); the claim trace gains a "bank" source; the Workshop shows "Using: Campus intersection redesign, Fresco Designs" with **Change**.
+
+**Errors and edge cases:** an empty bank never blocks a draft; Fill from my resume with no resume links to Profile; proposals that name tools not on the resume are dropped.
+
+**Done when:**
+- Fill from my resume proposes the test resume's four experiences.
+- A draft for Skanska uses the Fresco entry's "why it mattered" sentence, and the claim trace marks it as "bank".
+- An empty bank drafts exactly as today.
+- Code review done.
 
 ---
 
