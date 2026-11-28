@@ -8,10 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
 import { CheckboxField, SelectField } from '@/components/ui/radix'
-import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, letterReadiness, type LetterDetails } from '@shared/letters'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, describeItems, letterReadiness, type LetterDetails } from '@shared/letters'
 import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
 
 type Editable = Omit<UserProfile, 'updatedAt'>
+type ProfilePatch = Partial<Omit<Editable, 'letterDetails'>> & { letterDetails?: Partial<LetterDetails> }
 type Section = 'contact' | 'letter' | 'locations' | 'disciplines' | 'skills'
 type SaveState =
   | { kind: 'idle' }
@@ -51,18 +52,35 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
   }, [])
 
   /** Persists a partial profile immediately (REQ-PROF-03); the server's copy wins. */
-  const persist = React.useCallback(async (section: Section, patch: Partial<Editable>) => {
+  /** Counts saves so only the newest reply updates the screen. */
+  const latestSave = React.useRef(0)
+
+  /**
+   * Saves a change immediately (REQ-PROF-03) and shows it straight away. Letter details are
+   * sent field by field, so one rejected answer can't block the others. IF a save fails,
+   * the screen is reloaded from what is actually stored, so it never shows unsaved values.
+   */
+  const persist = React.useCallback(async (section: Section, patch: ProfilePatch) => {
     const mark = (s: SaveState) => {
       setSave(s)
       setSections((prev) => ({ ...prev, [section]: s }))
     }
-    setProfile((p) => (p ? { ...p, ...patch } : p))
+    const request = ++latestSave.current
+    setProfile((p) =>
+      p ? { ...p, ...patch, letterDetails: { ...p.letterDetails, ...patch.letterDetails } } : p
+    )
     mark({ kind: 'saving' })
     try {
-      setProfile(await call(window.api.profile.update(patch)))
+      const saved = await call(window.api.profile.update(patch))
+      if (request === latestSave.current) setProfile(saved)
       mark({ kind: 'saved', at: new Date() })
     } catch (err) {
       mark({ kind: 'error', message: errorMessage(err) })
+      call(window.api.profile.get())
+        .then((stored) => {
+          if (request === latestSave.current) setProfile(stored)
+        })
+        .catch(() => {})
     }
   }, [])
 
@@ -108,7 +126,7 @@ export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: b
       <LetterDetailsCard
         profile={profile}
         status={sections.letter}
-        onSave={(patch) => persist('letter', { letterDetails: { ...profile.letterDetails, ...patch } })}
+        onSave={(patch) => persist('letter', { letterDetails: patch })}
       />
       <LocationsCard
         cities={profile.targetCities}
@@ -317,7 +335,9 @@ function LetterDetailsCard({
     homeLocation: d.homeLocation,
     major: d.major,
     gpa: d.gpa,
-    signoffName: d.signoffName
+    signoffName: d.signoffName,
+    availableFrom: d.availableFrom,
+    availableTo: d.availableTo
   })
   type TextKey = keyof typeof text
   const saveText = (key: TextKey) => {
@@ -389,7 +409,7 @@ function LetterDetailsCard({
           <Alert tone="warning">
             <TriangleAlert aria-hidden="true" />
             <span>
-              <strong>Needed before drafting a letter:</strong> {readiness.missing.map((m) => m.field).join(', ')}.
+              <strong>Needed before drafting a letter:</strong> {describeItems(readiness.missing)}.
             </span>
           </Alert>
         )}
@@ -411,15 +431,24 @@ function LetterDetailsCard({
             {(['availableFrom', 'availableTo'] as const).map((key) => (
               <div key={key} className="space-y-2">
                 <Label htmlFor={`${id}-${key}`}>{key === 'availableFrom' ? 'From' : 'To'}</Label>
+                {/* Saved when the field is left, not on every keystroke (typing a year passes
+                    through dates like 0020-06-01). */}
                 <Input
                   id={`${id}-${key}`}
                   type="date"
-                  value={d[key]}
-                  onChange={(e) => void onSave({ [key]: e.target.value })}
+                  value={text[key]}
+                  onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))}
+                  onBlur={() => saveText(key)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveText(key)
+                  }}
                 />
               </div>
             ))}
           </div>
+          {text.availableFrom && text.availableTo && text.availableFrom > text.availableTo && (
+            <p className="text-sm text-danger">The end date is before the start date.</p>
+          )}
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">

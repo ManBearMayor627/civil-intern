@@ -27,7 +27,7 @@ import { buildDocx, buildPdf, type LetterParts } from './letterExport'
 import { getOpportunity, markDrafting } from './opportunityService'
 import { getDocument, getProfile } from './profileService'
 import { requirementsText } from './researchService'
-import { formatLetterDate, gpaAllowed, letterReadiness, teamName } from '@shared/letters'
+import { describeItems, formatLetterDate, gpaAllowed, letterReadiness, teamName } from '@shared/letters'
 
 interface LetterRow {
   id: string
@@ -146,10 +146,9 @@ function opportunityContext(opp: Opportunity): string {
 function requireLetterDetails(profile: ReturnType<typeof getProfile>) {
   const readiness = letterReadiness(profile)
   if (readiness.missing.length) {
-    const list = readiness.missing.map((m) => m.field).join(', ')
     throw new AppFailure(
       'profile_incomplete',
-      `Before drafting, fill in ${readiness.missing.length === 1 ? 'this' : 'these'} in your Profile under Cover letter details: ${list}.`
+      `Before drafting, fill in ${readiness.missing.length === 1 ? 'this' : 'these'} in your Profile: ${describeItems(readiness.missing)}.`
     )
   }
   return readiness
@@ -158,6 +157,15 @@ function requireLetterDetails(profile: ReturnType<typeof getProfile>) {
 /** Who the letter is to and where, from the opportunity (Letter Brief later: REQ-CLG-04). */
 function recipient(opp: Opportunity) {
   return { team: teamName(opp.subDiscipline), office: opp.city }
+}
+
+/**
+ * The name in the letter's own greeting ("Dear Jane Ortiz," -> "Jane Ortiz"), so the exported
+ * header always matches the body, including older drafts and ones the student edited.
+ */
+function greetingName(body: string): string | null {
+  const m = /^\s*Dear\s+([^,\n]{2,80}),/i.exec(body)
+  return m ? m[1].trim() : null
 }
 
 /** The student facts block for the draft prompt (§3.1), only what the student filled in. */
@@ -350,7 +358,7 @@ export async function exportLetter(
       profile.university
     ].filter(Boolean),
     date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-    recipientLines: [to.team, opp.companyName, to.office ?? ''].filter(Boolean),
+    recipientLines: [greetingName(letter.content) ?? to.team, opp.companyName, to.office ?? ''].filter(Boolean),
     body: letter.content
   }
 

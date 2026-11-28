@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue } from './letters'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue, isValidIsoDate } from './letters'
 import { AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
@@ -62,7 +62,7 @@ export const targetCitySchema = z
 
 const shortText = (max: number) => z.string().trim().max(max)
 
-const isoDate = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a full date.')])
+const isoDate = z.union([z.literal(''), z.string().refine(isValidIsoDate, 'Use a real date, such as 2027-05-26.')])
 const yesNo = z.enum(['Yes', 'No', ''])
 
 /** Partial update of the cover letter details (REQ-CLG-01). */
@@ -74,7 +74,7 @@ export const letterDetailsPatchSchema = z
     graduationMonth: z.enum([...MONTHS, '']),
     gpa: z.union([
       z.literal(''),
-      z.string().trim().max(40).refine((g) => gpaValue(g) !== null, 'Enter a GPA such as 3.4.')
+      z.string().trim().max(40).refine((g) => gpaValue(g) !== null, 'Enter a GPA between 0 and 4.5, such as 3.4 or 3.4 (major 3.6).')
     ]),
     mentionGpa: z.boolean(),
     availableFrom: isoDate,

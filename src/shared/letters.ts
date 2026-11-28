@@ -64,17 +64,39 @@ export const EMPTY_LETTER_DETAILS: LetterDetails = {
   signoffName: ''
 }
 
-/** The leading number of a GPA as typed ("3.4 (major 3.6)" -> 3.4), or null. */
-export function gpaValue(gpa: string): number | null {
-  const m = /\d(?:\.\d+)?/.exec(gpa)
-  const v = m ? Number(m[0]) : NaN
-  return Number.isFinite(v) && v >= 0 && v <= 4.5 ? v : null
+/**
+ * Every GPA figure in the text as typed ("3.4 (major 3.6)" -> [3.4, 3.6]), or null when any
+ * number isn't a plausible GPA (a single digit before the point, 0 to 4.5). So a typo like
+ * "35" is rejected rather than read as 3.
+ */
+export function gpaValues(gpa: string): number[] | null {
+  const numbers = gpa.match(/\d+(?:\.\d+)?/g)
+  if (!numbers) return null
+  const values = numbers.map(Number)
+  return numbers.every((n) => /^\d(?:\.\d{1,2})?$/.test(n)) && values.every((v) => v <= 4.5) ? values : null
 }
 
-/** REQ-CLG-11: the GPA may appear only when the student opted in and it is 3.0 or higher. */
+/** The first GPA figure, or null if the text isn't a valid GPA. */
+export function gpaValue(gpa: string): number | null {
+  return gpaValues(gpa)?.[0] ?? null
+}
+
+/**
+ * REQ-CLG-11: the GPA may appear only when the student opted in and every figure they gave is
+ * 3.0 or higher (so "major 3.6, overall 2.8" stays out of the letter).
+ */
 export function gpaAllowed(d: LetterDetails): boolean {
-  const v = gpaValue(d.gpa)
-  return d.mentionGpa && v !== null && v >= 3
+  const values = gpaValues(d.gpa)
+  return d.mentionGpa && values !== null && values.every((v) => v >= 3)
+}
+
+/** True for a real calendar date written as YYYY-MM-DD. */
+export function isValidIsoDate(iso: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  return y >= 1900 && date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
 }
 
 // --- Readiness (REQ-CLG-06 / 07) ------------------------------------------------------
@@ -82,6 +104,8 @@ export function gpaAllowed(d: LetterDetails): boolean {
 export interface ReadinessItem {
   /** Field label as shown in the Profile. */
   field: string
+  /** The Profile card the field is in. */
+  section: 'About you' | 'Cover letter details'
   /** Which part of the letter suffers without it (Recommended items only). */
   effect?: string
 }
@@ -107,20 +131,31 @@ export function letterReadiness(p: ReadinessInput): LetterReadiness {
   const d = p.letterDetails
   const missing: ReadinessItem[] = []
   const suggested: ReadinessItem[] = []
-  if (!p.fullName.trim()) missing.push({ field: 'Full name' })
-  if (!p.email.trim()) missing.push({ field: 'Email' })
-  if (!p.university.trim()) missing.push({ field: 'University' })
-  if (!d.major.trim()) missing.push({ field: 'Major' })
-  if (!d.standing) missing.push({ field: 'Academic standing' })
-  if (!d.availableFrom || !d.availableTo) missing.push({ field: 'Availability dates' })
-
-  if (!p.phone.trim()) suggested.push({ field: 'Phone', effect: 'the letter header' })
-  if (!d.homeLocation.trim()) suggested.push({ field: 'Home city and state', effect: 'the letter header' })
-  if (!d.graduationMonth || !p.graduationYear.trim()) {
-    suggested.push({ field: 'Graduation month and year', effect: 'the opening paragraph' })
+  const about = 'About you' as const
+  const letter = 'Cover letter details' as const
+  if (!p.fullName.trim()) missing.push({ field: 'Full name', section: about })
+  if (!p.email.trim()) missing.push({ field: 'Email', section: about })
+  if (!p.university.trim()) missing.push({ field: 'University', section: about })
+  if (!d.major.trim()) missing.push({ field: 'Major', section: letter })
+  if (!d.standing) missing.push({ field: 'Academic standing', section: letter })
+  if (!isValidIsoDate(d.availableFrom) || !isValidIsoDate(d.availableTo)) {
+    missing.push({ field: 'Availability dates', section: letter })
+  } else if (d.availableFrom > d.availableTo) {
+    missing.push({ field: 'Availability dates (the end date is before the start date)', section: letter })
   }
-  if (!d.relocation) suggested.push({ field: 'Willing to relocate', effect: 'the closing paragraph' })
+
+  if (!p.phone.trim()) suggested.push({ field: 'Phone', section: about, effect: 'the letter header' })
+  if (!d.homeLocation.trim()) suggested.push({ field: 'Home city and state', section: letter, effect: 'the letter header' })
+  if (!d.graduationMonth || !p.graduationYear.trim()) {
+    suggested.push({ field: 'Graduation month and year', section: letter, effect: 'the opening paragraph' })
+  }
+  if (!d.relocation) suggested.push({ field: 'Willing to relocate', section: letter, effect: 'the closing paragraph' })
   return { missing, suggested }
+}
+
+/** "Email (About you), Academic standing (Cover letter details)" for messages. */
+export function describeItems(items: ReadinessItem[]): string {
+  return items.map((i) => `${i.field} (${i.section})`).join(', ')
 }
 
 // --- Salutation (REQ-CLG-10) ------------------------------------------------------------
@@ -142,7 +177,7 @@ export function teamName(subDiscipline: string | null): string {
 
 /** "May 26, 2027" from an ISO date, or the input unchanged if it isn't one. */
 export function formatLetterDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!m) return iso
-  return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`
+  if (!isValidIsoDate(iso)) return iso
+  const [y, mo, d] = iso.split('-').map(Number)
+  return `${MONTHS[mo - 1]} ${d}, ${y}`
 }
