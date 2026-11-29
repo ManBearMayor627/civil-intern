@@ -126,3 +126,13 @@ npm run dev          # run the app in development mode
 Electron, React, TypeScript, Tailwind CSS, Radix UI, SQLite (`better-sqlite3`), the Vercel AI SDK (Anthropic, Google, OpenAI and OpenAI-compatible providers), Zod, `unpdf` and `mammoth` for document import, and `docx` for Word export.
 
 All database access, file handling and AI calls run in Electron's main process; the window has no direct access to Node.js or your API keys. See [`SPEC.md`](SPEC.md) for the full requirements and database schema.
+
+## Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows installers are built by GitHub Actions directly from this repository and signed through SignPath Foundation. Signing is pending approval; until it's active, installers are unsigned and Windows shows a SmartScreen warning. See the [code signing policy](CODE_SIGNING_POLICY.md), which includes the privacy policy.
+
+## License
+
+[MIT](LICENSE)

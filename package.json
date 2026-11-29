@@ -1,8 +1,15 @@
 {
   "name": "civil-intern",
   "productName": "CivilIntern",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local-first internship discovery and application assistant for civil engineering students.",
+  "license": "MIT",
+  "author": "ManBearMayor627",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ManBearMayor627/civil-intern.git"
+  },
+  "homepage": "https://github.com/ManBearMayor627/civil-intern",
   "main": "./out/main/index.js",
   "private": true,
   "scripts": {

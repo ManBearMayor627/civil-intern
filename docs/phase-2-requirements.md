@@ -195,3 +195,16 @@ None for Phases 1–2 (all decided November 28, 2026).
 - **Re-upload reminder** when the in-app resume text and the student's file may have drifted apart.
 - **Voice mock interviews.**
 - **Office-specific firm research** (parked in the letter doc).
+
+---
+
+## Set aside from version 0.1.1 (to consider later)
+
+**Decided (November 28, 2026):** this version became the new code base. These parts of 0.1.1 were not carried over; their code remains in Git under the tag `v0.1.1`.
+
+- ASCE-based cover letter framework and its checklist (`letter-checks.ts`), including the keyword and numbers checks
+- `[Add: ...]` fill-in placeholders, and the bullets option for drafts
+- "Nordic Pine & Glassmorphic" look, its design rules in `CLAUDE.md`, and the accent color choice
+- Fixed window where only the views scroll
+
+Carried over: SignPath code-signing setup, the release workflow, the license and the code signing policy.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for CivilIntern.
+  Paste this into SignPath (Project -> Artifact configurations) with the slug "initial".
+  The GitHub Actions artifact is a ZIP containing the NSIS installer; SignPath signs the
+  installer with Authenticode and returns the ZIP, which the workflow extracts.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="CivilIntern-Setup.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
