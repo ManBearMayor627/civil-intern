@@ -23,7 +23,7 @@ This program will not transfer any information to other networked systems unless
 
 Specifically, CivilIntern only connects to the network when the user asks it to:
 
-- **AI requests.** When the user runs a discovery search, firm dossier, fit check, requirements lookup, or cover letter draft or review, the relevant text (for example the user's resume, profile preferences and job details) is sent to the AI provider the user configured (Anthropic, Google, OpenAI, or a custom endpoint chosen by the user), using the user's own API key. Those providers' own privacy policies apply.
+- **AI requests.** When the user runs a discovery search, firm dossier, fit check, requirements lookup, cover letter draft, review or rescore, Improve my resume, or tailoring tips, the relevant text (for example the user's name, resume, cover letter text and details, style sample, resume to-do list, profile preferences, firm dossier, and job details) is sent to the AI provider the user configured (Anthropic, Google, OpenAI, or a custom endpoint chosen by the user), using the user's own API key. Those providers' own privacy policies apply.
 - **Link checks.** To verify links shown in search results and saved opportunities, CivilIntern requests those web pages from the computer it runs on. Only the page address is requested; no user data is sent.
 - **Opening links.** When the user clicks a link, it opens in the user's default web browser.
 
