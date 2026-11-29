@@ -1,9 +1,10 @@
 import * as React from 'react'
 import { CheckCircle2, KeyRound, Loader2, Trash2, TriangleAlert } from 'lucide-react'
 import type { AIProviderId, ProviderInput } from '@shared/types'
+import { DEFAULT_TASK_MODELS, isModelFamily } from '@shared/models'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
-import { providerMeta } from '@/lib/providers'
+import { guessKeyProvider, providerMeta } from '@/lib/providers'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Input, Label } from '@/components/ui/primitives'
 
@@ -34,7 +35,11 @@ export function ProviderForm({
   const id = React.useId()
 
   const [apiKey, setApiKey] = React.useState('')
-  const [model, setModel] = React.useState(status?.model ?? '')
+  // Built-in providers check the key with the current recommended low-cost model, never an older
+  // saved one that may have been retired; real work uses the per-task models.
+  const [model, setModel] = React.useState(
+    isModelFamily(provider) ? DEFAULT_TASK_MODELS[provider].extraction : (status?.model ?? '')
+  )
   const [baseURL, setBaseURL] = React.useState(status?.baseURL ?? '')
   const [test, setTest] = React.useState<TestState>({ kind: 'idle' })
   const [saving, setSaving] = React.useState(false)
@@ -158,8 +163,21 @@ export function ProviderForm({
         <p id={`${id}-key-help`} className="text-xs text-muted-foreground">
           Encrypted with your operating system’s secure storage and kept only on this computer.
         </p>
+        {(() => {
+          const looksLike = provider === 'custom' ? null : guessKeyProvider(apiKey)
+          return looksLike && looksLike !== provider ? (
+            <Alert tone="warning">
+              <TriangleAlert aria-hidden="true" />
+              <span>
+                This looks like a <strong>{providerMeta(looksLike).name}</strong> key, not a {meta.name} key. Check you
+                copied the right one, or go back and choose {providerMeta(looksLike).name}.
+              </span>
+            </Alert>
+          ) : null
+        })()}
       </div>
 
+      {provider === 'custom' ? (
       <div className="space-y-2">
         <Label htmlFor={`${id}-model`}>Model ID</Label>
         <Input
@@ -177,6 +195,13 @@ export function ProviderForm({
           {meta.modelHint}
         </p>
       </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          CivilIntern picks a recommended model for each kind of work. You can change them under{' '}
+          <strong>Your AI provider and models</strong> in Settings. Test Connection checks the key with{' '}
+          <code className="font-mono">{model}</code>.
+        </p>
+      )}
 
       <div aria-live="polite" className="space-y-3">
         {test.kind === 'success' && (

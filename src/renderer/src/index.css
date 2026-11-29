@@ -1,185 +1,93 @@
 @import 'tailwindcss';
+/* Fonts ship inside the app (no network): Barlow for reading, Semi Condensed for headings and UI. */
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow/700.css';
+@import '@fontsource/barlow-semi-condensed/500.css';
+@import '@fontsource/barlow-semi-condensed/600.css';
+@import '@fontsource/barlow-semi-condensed/700.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * "Nordic Pine & Glassmorphic" design system (see CLAUDE.md, UI & Accessibility Standards).
- * Frosted translucent panels over a calm slate-pine background, smooth curves, and flat matte
- * accents: no glows or coloured shadows. Every text/background pair meets WCAG 2.1 AA
- * (>= 4.5:1 text, >= 3:1 control boundaries and focus rings); ratios beside tokens are measured
- * with translucent layers composited over the page background, glows included as worst case.
+ * "Site & Terrain" palette: sandstone and concrete, asphalt charcoal, topographic forest green,
+ * and a deep safety amber for the main action on a screen. Text/background pairs are chosen
+ * for WCAG 2.1 AA (>= 4.5:1 body text, >= 3:1 for UI boundaries and focus rings) in both themes.
  */
 :root {
-  --radius: 1.25rem;                       /* cards, panels, dialogs */
-
-  --background: #f3f7f5;                   /* soft frozen-sage */
-  --background-glow-1: rgba(27, 91, 70, 0.1);
-  --background-glow-2: rgba(84, 132, 150, 0.12);
-  --foreground: #12201d;                   /* 15.6:1 on background */
-  --muted-foreground: #4b5e59;             /* 6.4:1 on background, 6.7:1 on panels, 4.8:1 worst case */
-
-  --surface: rgba(255, 255, 255, 0.62);    /* frosted cards, sidebar */
-  --surface-raised: rgba(255, 255, 255, 0.94); /* dialogs, menus */
-  --surface-2: rgba(18, 32, 29, 0.05);     /* subtle fills: secondary buttons, tab rails */
-  --surface-hover: rgba(18, 32, 29, 0.09);
-  --field: rgba(255, 255, 255, 0.9);       /* input backgrounds */
-  --active: rgba(27, 91, 70, 0.09);        /* active sidebar pill */
-
-  --border: rgba(154, 174, 169, 0.35);     /* fine decorative panel borders */
-  --border-strong: rgba(75, 94, 89, 0.35); /* active pill / emphasized panel edges */
-  --input: #6b807a;                        /* 3.9:1+ against page, panels and fields (WCAG 1.4.11) */
-
-  --primary: #1b5b46;                      /* rich deep pine */
-  --primary-hover: #144534;
-  --primary-foreground: #ffffff;           /* 8.0:1 on primary */
-  --primary-soft: rgba(27, 91, 70, 0.1);
-  --primary-soft-foreground: #144534;      /* 9.2:1 on soft tint */
-
-  --success: #17693f;                      /* 6.2:1+ */
-  --success-soft: rgba(23, 105, 63, 0.1);
-  --warning: #8a4b0b;                      /* 6.3:1+ */
-  --warning-soft: rgba(196, 128, 32, 0.14);
-  --danger: #b42318;                       /* 6.1:1+ */
+  --background: #efece6;      /* sandstone */
+  --foreground: #1f2421;      /* asphalt, 13.9:1 on background */
+  --surface: #f8f6f1;         /* cards */
+  --surface-2: #e7e2d8;
+  --muted-foreground: #4f554f; /* 7.0:1 on surface */
+  --border: #d4cdc0;
+  --input: #7a7366;           /* 4.4:1, input outline is a UI boundary */
+  --primary: #2d6a4f;         /* forest green */
+  --primary-foreground: #ffffff; /* 6.4:1 */
+  --primary-soft: #d6e7dc;
+  --primary-soft-foreground: #1b4332;
+  --accent: #b45309;          /* deep safety amber for the main action */
+  --accent-foreground: #ffffff; /* 5.0:1 */
+  --success: #2d6a4f;
+  --success-soft: #dcebe1;
+  --warning: #92400e;         /* 7.1:1 on white */
+  --warning-soft: #f8e7c9;
+  --danger: #b42318;          /* 6.2:1 */
   --danger-foreground: #ffffff;
-  --danger-soft: rgba(180, 35, 24, 0.09);
-  --ring: #1b5b46;                         /* 7.4:1 focus ring */
+  --danger-soft: #f9dcd7;
+  --ring: #2d6a4f;
+  --sidebar: #1f2421;
+  --sidebar-foreground: #ece8e0;
+  --sidebar-muted: #b3b8b1;   /* 8.0:1 on sidebar */
+  --sidebar-hover: #2b312d;
+  --sidebar-border: #353c37;
+  --topo: url('./assets/topo-light.svg');
+  --topo-opacity: 0.16;
   color-scheme: light;
 }
 
 .dark {
-  --background: #101618;                   /* deep slate-pine charcoal */
-  --background-glow-1: rgba(94, 224, 181, 0.08);
-  --background-glow-2: rgba(70, 120, 150, 0.12);
-  --foreground: #f2f7f5;                   /* 16.9:1 on background */
-  --muted-foreground: #9caea9;             /* 7.9:1 on background, 7.4:1 on panels, 5.5:1 worst case */
-
-  --surface: rgba(22, 34, 38, 0.55);       /* frosted deep-pine panels */
-  --surface-raised: rgba(29, 44, 48, 0.94);
-  --surface-2: rgba(255, 255, 255, 0.06);  /* secondary buttons, tab rails */
-  --surface-hover: rgba(255, 255, 255, 0.1);
-  --field: rgba(255, 255, 255, 0.04);
-  --active: rgba(255, 255, 255, 0.08);     /* frosted active pill */
-
-  --border: rgba(110, 134, 130, 0.25);     /* ultra-fine silver-sage */
-  --border-strong: rgba(156, 174, 169, 0.35);
-  --input: #6e8682;                        /* 3.9:1+ against page, panels and fields (WCAG 1.4.11) */
-
-  --primary: #5ee0b5;                      /* flat mint-jade */
-  --primary-hover: #4ad1a4;
-  --primary-foreground: #0e1a16;           /* 10.8:1 on primary */
-  --primary-soft: rgba(94, 224, 181, 0.12);
-  --primary-soft-foreground: #a7efd5;      /* 9.8:1 on soft tint */
-
-  --success: #7be3a4;
-  --success-soft: rgba(123, 227, 164, 0.12);
-  --warning: #f2c46d;
-  --warning-soft: rgba(242, 196, 109, 0.12);
-  --danger: #ff9b94;
-  --danger-foreground: #1a0f0e;
-  --danger-soft: rgba(255, 155, 148, 0.12);
-  --ring: #5ee0b5;                         /* 11.1:1 focus ring */
+  --background: #161a17;
+  --foreground: #ece8e0;      /* 14.9:1 */
+  --surface: #1f2421;
+  --surface-2: #2a302c;
+  --muted-foreground: #aab1a9; /* 7.6:1 on surface */
+  --border: #3a413c;
+  --input: #838d85;           /* 4.9:1 */
+  --primary: #74c69d;
+  --primary-foreground: #0e1410; /* 9.6:1 */
+  --primary-soft: #1d3a2c;
+  --primary-soft-foreground: #cdebd9;
+  --accent: #b45309;
+  --accent-foreground: #ffffff;
+  --success: #74c69d;
+  --success-soft: #173025;
+  --warning: #f2b45a;
+  --warning-soft: #33260f;
+  --danger: #ff8f84;
+  --danger-foreground: #0e1410;
+  --danger-soft: #3a1714;
+  --ring: #74c69d;
+  --sidebar: #0f1210;
+  --sidebar-foreground: #ece8e0;
+  --sidebar-muted: #a5aca4;
+  --sidebar-hover: #1c211e;
+  --sidebar-border: #262c28;
+  --topo: url('./assets/topo-dark.svg');
+  --topo-opacity: 0.13;
   color-scheme: dark;
-}
-
-/*
- * Accent colours (Settings → Appearance). Pine is the default, defined above. Each accent
- * overrides only the primary family; contrast is verified for every accent in both themes.
- */
-/* Glacier blue */
-html[data-accent='glacier']:not(.dark) {
-  --primary: #1d5c8c;
-  --primary-hover: #164a72;
-  --primary-foreground: #ffffff;
-  --primary-soft: rgba(29, 92, 140, 0.1);
-  --primary-soft-foreground: #164a72;
-  --ring: #1d5c8c;
-  --background-glow-1: rgba(29, 92, 140, 0.1);
-}
-html.dark[data-accent='glacier'] {
-  --primary: #7cc4f2;
-  --primary-hover: #63b4e8;
-  --primary-foreground: #0b1620;
-  --primary-soft: rgba(124, 196, 242, 0.12);
-  --primary-soft-foreground: #c2e4fa;
-  --ring: #7cc4f2;
-  --background-glow-1: rgba(124, 196, 242, 0.08);
-}
-
-/* Aurora violet */
-html[data-accent='aurora']:not(.dark) {
-  --primary: #5b47b0;
-  --primary-hover: #4a3994;
-  --primary-foreground: #ffffff;
-  --primary-soft: rgba(91, 71, 176, 0.1);
-  --primary-soft-foreground: #4a3994;
-  --ring: #5b47b0;
-  --background-glow-1: rgba(91, 71, 176, 0.09);
-}
-html.dark[data-accent='aurora'] {
-  --primary: #b7a3f5;
-  --primary-hover: #a48fee;
-  --primary-foreground: #17122a;
-  --primary-soft: rgba(183, 163, 245, 0.12);
-  --primary-soft-foreground: #ddd3fb;
-  --ring: #b7a3f5;
-  --background-glow-1: rgba(183, 163, 245, 0.08);
-}
-
-/* Ember copper */
-html[data-accent='ember']:not(.dark) {
-  --primary: #9a4a12;
-  --primary-hover: #7e3c0e;
-  --primary-foreground: #ffffff;
-  --primary-soft: rgba(154, 74, 18, 0.1);
-  --primary-soft-foreground: #7e3c0e;
-  --ring: #9a4a12;
-  --background-glow-1: rgba(154, 74, 18, 0.08);
-}
-html.dark[data-accent='ember'] {
-  --primary: #f2b270;
-  --primary-hover: #e9a05a;
-  --primary-foreground: #22140a;
-  --primary-soft: rgba(242, 178, 112, 0.12);
-  --primary-soft-foreground: #f8d7b5;
-  --ring: #f2b270;
-  --background-glow-1: rgba(242, 178, 112, 0.07);
-}
-
-/* Rose */
-html[data-accent='rose']:not(.dark) {
-  --primary: #a32e57;
-  --primary-hover: #872447;
-  --primary-foreground: #ffffff;
-  --primary-soft: rgba(163, 46, 87, 0.09);
-  --primary-soft-foreground: #872447;
-  --ring: #a32e57;
-  --background-glow-1: rgba(163, 46, 87, 0.08);
-}
-html.dark[data-accent='rose'] {
-  --primary: #f29bb4;
-  --primary-hover: #ea86a3;
-  --primary-foreground: #2a0f18;
-  --primary-soft: rgba(242, 155, 180, 0.12);
-  --primary-soft-foreground: #f9cfdb;
-  --ring: #f29bb4;
-  --background-glow-1: rgba(242, 155, 180, 0.07);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
-  --color-surface-raised: var(--surface-raised);
   --color-surface-2: var(--surface-2);
-  --color-surface-hover: var(--surface-hover);
-  --color-field: var(--field);
-  --color-active: var(--active);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-foreground: var(--primary-soft-foreground);
@@ -191,8 +99,15 @@ html.dark[data-accent='rose'] {
   --color-danger-foreground: var(--danger-foreground);
   --color-danger-soft: var(--danger-soft);
   --color-ring: var(--ring);
-  --radius-card: var(--radius);
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-border: var(--sidebar-border);
+  --font-sans: 'Barlow', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 }
 
@@ -202,33 +117,59 @@ html[data-text-scale='115'] { font-size: 115%; }
 html[data-text-scale='125'] { font-size: 125%; }
 
 html, body, #root { height: 100%; }
-/* The window itself never scrolls; each view scrolls inside its own region, so the sidebar
-   stays put and there's nothing to scroll into below it. */
-html, body { overflow: hidden; overscroll-behavior: none; }
-/* Contain absolutely positioned descendants (e.g. screen-reader-only labels deep in a long
-   page); otherwise they extend the document and the browser can scroll the whole window. */
-#root { position: relative; overflow: clip; }
 
 body {
-  /* Two very soft, fixed colour washes give the frosted panels something to blur. */
-  background:
-    radial-gradient(60rem 40rem at 10% -10%, var(--background-glow-1), transparent 60%),
-    radial-gradient(50rem 40rem at 100% 110%, var(--background-glow-2), transparent 60%),
-    var(--background);
-  background-attachment: fixed;
+  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Thin, theme-coloured scrollbars instead of the bright system default. */
-* { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* Headings, buttons, nav and labels use the condensed "drawing title block" face. */
+h1, h2, h3, h4, button, label, legend, nav, [role='tab'] {
+  font-family: var(--font-display);
+}
+h1 { letter-spacing: -0.01em; }
 
-/* Visible keyboard focus everywhere (REQ-A11Y-02). The outline follows each control's own
-   rounded corners; it's a flat ring, never a glow. */
+/* Faint topographic contours behind each page (decorative). */
+.topo-bg { position: relative; isolation: isolate; }
+.topo-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--topo), var(--topo);
+  background-repeat: no-repeat;
+  background-size: 720px, 560px;
+  background-position: right -200px top -180px, left -260px bottom -240px;
+  opacity: var(--topo-opacity);
+}
+
+/* Launch intro (components/Splash.tsx). */
+.splash-grid {
+  background-image:
+    linear-gradient(rgb(116 198 157 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(116 198 157 / 0.07) 1px, transparent 1px);
+  background-size: 32px 32px;
+  animation: splash-fade-in 0.4s ease-out both;
+}
+.splash-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: splash-draw 0.5s ease-in-out both;
+}
+.splash-fade { animation: splash-fade-in 0.5s ease-out both; }
+.splash-title { animation: splash-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes splash-draw { to { stroke-dashoffset: 0; } }
+@keyframes splash-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes splash-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Visible keyboard focus everywhere (REQ-A11Y-02). */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* Programmatic focus targets (view containers, page headings) aren't controls: no ring. */

@@ -37,7 +37,7 @@ export function RadioCards<T extends string>({
         <RadioGroup.Item
           key={o.value}
           value={o.value}
-          className="group flex items-start gap-3 rounded-2xl border border-border bg-surface-2 p-4 text-left transition-colors duration-200 hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary-soft"
+          className="group flex items-start gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary-soft"
         >
           <span
             aria-hidden="true"
@@ -60,14 +60,14 @@ export function RadioCards<T extends string>({
 export const Tabs = TabsPrimitive.Root
 
 export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={cn('inline-flex flex-wrap gap-1 rounded-2xl border border-border bg-surface-2 p-1', className)} {...props} />
+  return <TabsPrimitive.List className={cn('inline-flex flex-wrap gap-1 rounded-lg bg-surface-2 p-1', className)} {...props} />
 }
 
 export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex items-center gap-2 rounded-xl border border-transparent px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=active]:border-border-strong data-[state=active]:bg-active data-[state=active]:text-foreground',
+        'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
         className
       )}
       {...props}
@@ -100,8 +100,8 @@ export function SimpleAlertDialog({
   return (
     <AD.Root open={open} onOpenChange={onOpenChange}>
       <AD.Portal>
-        <AD.Overlay className="fixed inset-0 z-40 bg-black/45 backdrop-blur-sm" />
-        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-surface-raised p-6 backdrop-blur-md">
+        <AD.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
           <AD.Title className="text-lg font-semibold">{title}</AD.Title>
           <AD.Description className="mt-2 text-sm text-muted-foreground">{description}</AD.Description>
           {children}
@@ -135,7 +135,7 @@ export function CheckboxField({
         id={id}
         checked={checked}
         onCheckedChange={(v) => onCheckedChange(v === true)}
-        className="flex size-5 shrink-0 items-center justify-center rounded-md border-2 border-input bg-field transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+        className="flex size-5 shrink-0 items-center justify-center rounded border-2 border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary"
       >
         <CheckboxPrimitive.Indicator>
           <Check aria-hidden="true" className="size-3.5 text-primary-foreground" strokeWidth={3} />
@@ -171,8 +171,8 @@ export function ConfirmDialog({
   return (
     <AD.Root open={open} onOpenChange={onOpenChange}>
       <AD.Portal>
-        <AD.Overlay className="fixed inset-0 z-40 bg-black/45 backdrop-blur-sm" />
-        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-surface-raised p-6 backdrop-blur-md">
+        <AD.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <AD.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-xl">
           <AD.Title className="text-lg font-semibold">{title}</AD.Title>
           <AD.Description className="mt-2 text-sm text-muted-foreground">{description}</AD.Description>
           <div className="mt-6 flex justify-end gap-3">
@@ -216,7 +216,7 @@ export function SelectField({
     <SelectPrimitive.Root value={value || (noneLabel ? NONE : '')} onValueChange={(v) => onValueChange(v === NONE ? '' : v)}>
       <SelectPrimitive.Trigger
         id={id}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-input bg-field px-3 transition-colors duration-200 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-[placeholder]:text-muted-foreground"
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-[placeholder]:text-muted-foreground"
       >
         <SelectPrimitive.Value placeholder={placeholder} />
         <SelectPrimitive.Icon>
@@ -227,7 +227,7 @@ export function SelectField({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-border bg-surface-raised backdrop-blur-md"
+          className="z-50 max-h-80 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-background shadow-lg"
         >
           <SelectPrimitive.Viewport className="p-1">
             {[...(noneLabel ? [{ value: NONE, label: noneLabel }] : []), ...options]
@@ -236,7 +236,7 @@ export function SelectField({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="relative flex cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-3 text-sm text-foreground outline-none data-[highlighted]:bg-primary-soft data-[highlighted]:text-primary-soft-foreground"
+                className="relative flex cursor-pointer select-none items-center rounded py-2 pl-8 pr-3 text-sm text-foreground outline-none data-[highlighted]:bg-primary-soft data-[highlighted]:text-primary-soft-foreground"
               >
                 <SelectPrimitive.ItemIndicator className="absolute left-2 inline-flex">
                   <Check aria-hidden="true" className="size-4" />

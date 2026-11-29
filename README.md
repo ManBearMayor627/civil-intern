@@ -13,19 +13,23 @@
   <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe"><strong>⬇ Download for Windows</strong></a>
   <br>
   <sub>Windows 10 or 11 · <a href="https://github.com/ManBearMayor627/civil-intern/releases/latest">release notes</a></sub>
+  <br>
+  <sub>⚠ Windows may say <strong>"Windows protected your PC"</strong> because the app isn't code-signed yet. That's expected: click <strong>More info</strong>, then <strong>Run anyway</strong>. <a href="#download-and-install-windows">Details</a></sub>
 </p>
 
 ---
 
 ## What it does
 
-- **Discover internships.** Searches the web for open Summer 2027 postings and notable civil engineering firms near your target cities, filtered by sub-discipline (Structural, Geotechnical, Transportation, Water Resources, Construction Management, Land Development, Surveying). Every link is checked before it's shown, and the firm's own listing is preferred over job boards.
+- **Find internships.** Searches the web for open Summer 2027 postings and notable civil engineering firms near your target cities, filtered by sub-discipline (Structural, Geotechnical, Transportation, Water Resources, Construction Management, Land Development, Surveying). Every link is checked before it's shown, and the firm's own listing is preferred over job boards.
 - **Import from Handshake or anywhere else.** Paste a job description or link to add it yourself.
 - **Firm dossiers.** Office locations, specialties, the software they use, and real projects, each with a source link. If no project can be verified, it says so instead of guessing.
 - **Listing requirements.** The required and preferred qualifications for each posting, pulled from the posting itself.
 - **Fit check.** Compares your resume with a posting: a Strong, Moderate or Stretch match, your matching strengths, missing keywords, and what to emphasize.
 - **Cover letter workshop.** Generates a rough first draft from your resume, then suggests edits by category (Firm-Specific, Technical Fit, Clarity, Tone) that you accept or dismiss. Export to Word (`.docx`) or PDF.
-- **Application tracker.** A Kanban board or sortable table with deadline warnings, filters, and notes.
+- **My Applications.** A Kanban board or sortable table with deadline warnings, filters, and notes.
+- **Sub-disciplines guide.** Not sure what Geotechnical or Site Civil actually involves? A page for each field explains the work, what interns do, the software you'll use, and who hires.
+- **Live search progress.** See each step of a search as it happens: searching, reading results, checking links, finding employer pages.
 
 CivilIntern never invents experience, coursework, GPAs, certifications, or software you don't list on your resume, and it flags anything in a draft that your resume doesn't support.
 
@@ -33,7 +37,7 @@ CivilIntern never invents experience, coursework, GPAs, certifications, or softw
 
 1. [**Download CivilIntern-Setup.exe**](https://github.com/ManBearMayor627/civil-intern/releases/latest/download/CivilIntern-Setup.exe). This link always gets the newest version.
 2. Open the file you downloaded.
-3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. (Code signing is being set up; see [Code signing](#code-signing).)
+3. Windows may show **"Windows protected your PC"**. This appears for any app that hasn't paid for a code-signing certificate yet; it doesn't mean anything is wrong. Click **More info**, then **Run anyway**. (Your browser may also ask whether to keep the download; choose **Keep**.)
 4. Follow the installer. You can choose the install folder.
 5. Open **CivilIntern** from the desktop shortcut or the Start menu.
 
@@ -45,18 +49,46 @@ There's no prebuilt Mac download yet. You can build it yourself on a Mac; see [B
 
 ## First run: connect an AI provider
 
-CivilIntern uses your own AI API key ("bring your own key"). On first launch, pick a provider, paste a key, and click **Test Connection**.
+CivilIntern uses your own AI API key ("bring your own key"). On first launch, a short guided setup helps you pick a provider (Google Gemini is the cheapest place to start), get a key, and click **Test Connection**. It takes about 5 minutes.
+
+**You don't need a ChatGPT, Claude or Gemini subscription.** Those are chat plans; CivilIntern uses an *API key*, a separate pay-as-you-go account. You load a small amount of prepaid credit (or turn on billing) and each AI action costs a few cents. For most students, **$25 covers a whole internship search season**.
 
 | Provider | Web search for discovery | Get a key |
 |---|---|---|
+| Google (Gemini) | Yes. 5,000 free searches a month | [aistudio.google.com](https://aistudio.google.com/apikey) |
 | Anthropic (Claude) | Yes | [console.anthropic.com](https://console.anthropic.com/) |
-| Google (Gemini) | Yes | [aistudio.google.com](https://aistudio.google.com/apikey) |
 | OpenAI | Yes | [platform.openai.com](https://platform.openai.com/api-keys) |
 | Custom (OpenAI-compatible endpoint) | No (use Manual Import) | Your own server |
 
-**Costs:** API usage is billed by the provider to your account. A discovery search or firm dossier uses a few model calls plus web searches. Setting a monthly spending limit with your provider is a good idea.
+Tips:
 
-Then go to **Profile** to upload your resume (PDF or Word) and set your target cities, sub-disciplines and skills.
+- **Google (Gemini) is usually the cheapest.** Turn on billing for your key: Google's free tier can't search the web, and its terms let Google use free-tier prompts (which would include your resume) to improve its products.
+- **Set a monthly spending limit** with whichever provider you use, so a mistake can never run up a bill.
+- One key covers every model from that provider.
+
+### Choosing models
+
+Under **Settings → Your AI provider and models**, pick the provider CivilIntern uses. The app uses a recommended model for each kind of work:
+
+| Task | Used for | Recommended |
+|---|---|---|
+| Extraction | Turning search notes into results, links and requirements | Low-cost model |
+| Web research | Internship searches, employer pages, dossier research | Balanced model |
+| Analysis | Fit Checks, dossier write-ups, cover letter reviews | Balanced model |
+| Writing | Cover letter drafts | Best model |
+
+You can upgrade any task to a stronger model, see an estimated cost per search and per month, check every chosen model with **Test these models**, and **Reset to recommended** at any time. Rough estimate for a busy month (4 searches, 8 dossiers, 10 fit checks, 6 cover letters) with the recommended models: about **$4 with Gemini, $5–6 with Claude or OpenAI**.
+
+### Then set up your profile
+
+The app opens on **Profile** until you've added your resume. Upload it (PDF or Word) and set your target cities, sub-disciplines and skills. Then use **Find Internships**, save what you like to **My Applications**, and write letters in **Cover Letters**.
+
+## Troubleshooting
+
+- **"Test Connection" works but searches fail.** A search runs for several minutes. If you see *"The connection … was closed partway through a long request,"* something on your network (router, firewall, VPN or security software) is cutting long connections. Try again or try another network.
+- **"Out of credit" or "spending cap" messages.** Add credit or raise the monthly limit with your provider.
+- **A model doesn't work.** Click **Test these models** in Settings. It names any task whose model your key can't use; pick another or reset to recommended.
+- **Reporting a problem.** Failed AI calls are listed in `%APPDATA%\CivilIntern\logs\ai-errors.log` (macOS: `~/Library/Application Support/CivilIntern/logs/`). It holds only the provider, model, error type and timing: no keys, resume text or prompts. It's safe to share.
 
 ## Your data
 
@@ -67,6 +99,7 @@ Everything stays on your computer. There's no CivilIntern server or account.
   - macOS: `~/Library/Application Support/CivilIntern/civilintern.sqlite`
 - API keys are encrypted with your operating system's secure storage and never leave your machine except in requests to the provider you chose.
 - Your resume and job details are sent only to your chosen AI provider when you run a search, dossier, fit check, or cover letter action.
+- A small diagnostics log of failed AI calls is kept in the `logs` folder next to the database. It never contains keys, prompts or resume text.
 
 ## Build from source
 

@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type {
+  DiscoveryInput,
   DiscoveryRun,
   FirmDossier,
   FitCheck,
@@ -12,7 +13,9 @@ import type {
   Opportunity,
   OpportunityPatch,
   OpportunityRequirements,
-  OpportunityStatus
+  OpportunityStatus,
+  ResumeSent,
+  TailoringTips
 } from '@shared/types'
 import { OPPORTUNITY_STATUSES } from '@shared/types'
 import { getDb } from '../db/database'
@@ -34,6 +37,10 @@ interface OpportunityRow {
   fit_check_json: string | null
   requirements_json: string | null
   link_check_json: string | null
+  stars: number | null
+  stars_by_student: number
+  tailoring_json: string | null
+  resume_sent_json: string | null
   notes: string | null
   created_at: string
   updated_at: string
@@ -67,6 +74,10 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     fitCheck: parseJson<FitCheck>(row.fit_check_json),
     requirements: parseJson<OpportunityRequirements>(row.requirements_json),
     linkCheck: parseJson<LinkCheck>(row.link_check_json),
+    stars: row.stars,
+    starsByStudent: row.stars_by_student === 1,
+    tailoring: parseJson<TailoringTips>(row.tailoring_json),
+    resumeSent: parseJson<ResumeSent>(row.resume_sent_json),
     notes: row.notes ?? '',
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -127,6 +138,9 @@ export function createOpportunity(input: NewOpportunity): Opportunity {
   return getOpportunity(id)
 }
 
+/** REQ-RES-02: stars from the fit check's match level, unless the student set them. */
+const STARS_FROM_FIT: Record<FitCheck['matchLevel'], number> = { Strong: 4, Moderate: 3, Stretch: 2 }
+
 /** Status, deadline and notes changes from the tracker (REQ-TRK-02). */
 export function updateOpportunity(id: string, patch: OpportunityPatch): Opportunity {
   getOpportunity(id) // throws not_found
@@ -135,6 +149,27 @@ export function updateOpportunity(id: string, patch: OpportunityPatch): Opportun
     if (patch.status !== undefined) db.prepare('UPDATE opportunities SET status = ? WHERE id = ?').run(patch.status, id)
     if (patch.deadline !== undefined) db.prepare('UPDATE opportunities SET deadline = ? WHERE id = ?').run(patch.deadline, id)
     if (patch.notes !== undefined) db.prepare('UPDATE opportunities SET notes = ? WHERE id = ?').run(patch.notes, id)
+    // REQ-RES-03: stars the student sets are theirs; clearing them lets the fit check set them again.
+    if (patch.stars !== undefined) {
+      if (patch.stars === null) {
+        const fit = getOpportunity(id).fitCheck
+        db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = 0 WHERE id = ?').run(fit ? (STARS_FROM_FIT[fit.matchLevel] ?? null) : null, id)
+      } else {
+        db.prepare('UPDATE opportunities SET stars = ?, stars_by_student = 1 WHERE id = ?').run(patch.stars, id)
+      }
+    }
+    if (patch.resumeSent !== undefined) {
+      db.prepare('UPDATE opportunities SET resume_sent_json = ? WHERE id = ?').run(patch.resumeSent ? JSON.stringify(patch.resumeSent) : null, id)
+    }
+    if (patch.tailoringItem !== undefined) {
+      // One item at a time, so two quick ticks can't overwrite each other.
+      const tips = getOpportunity(id).tailoring
+      const item = patch.tailoringItem
+      if (tips) {
+        const next: TailoringTips = { ...tips, items: tips.items.map((t) => (t.id === item.id ? { ...t, done: item.done } : t)) }
+        db.prepare('UPDATE opportunities SET tailoring_json = ? WHERE id = ?').run(JSON.stringify(next), id)
+      }
+    }
     db.prepare('UPDATE opportunities SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id)
   })()
   return getOpportunity(id)
@@ -169,8 +204,21 @@ export function saveDossier(id: string, dossier: FirmDossier): Opportunity {
 
 export function saveFitCheck(id: string, fitCheck: FitCheck): Opportunity {
   getDb()
-    .prepare('UPDATE opportunities SET fit_check_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-    .run(JSON.stringify(fitCheck), id)
+    .prepare(
+      `UPDATE opportunities
+         SET fit_check_json = ?,
+             stars = CASE WHEN stars_by_student = 1 THEN stars ELSE ? END,
+             updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+    .run(JSON.stringify(fitCheck), STARS_FROM_FIT[fitCheck.matchLevel] ?? null, id)
+  return getOpportunity(id)
+}
+
+export function saveTailoring(id: string, tips: TailoringTips): Opportunity {
+  getDb()
+    .prepare('UPDATE opportunities SET tailoring_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(JSON.stringify(tips), id)
   return getOpportunity(id)
 }
 
@@ -186,24 +234,84 @@ export function markDrafting(id: string): void {
 
 export function removeOpportunity(id: string): void {
   getDb().prepare('DELETE FROM opportunities WHERE id = ?').run(id)
-  // Keep the saved discovery results in sync so the item can be saved again.
-  const run = getLastDiscovery()
-  if (run?.items.some((i) => i.savedOpportunityId === id)) {
-    saveLastDiscovery({
-      ...run,
-      items: run.items.map((i) => (i.savedOpportunityId === id ? { ...i, savedOpportunityId: null } : i))
-    })
+  // Keep the saved searches in sync so the item can be saved again.
+  const history = getDiscoveryHistory()
+  if (history.some((r) => r.items.some((i) => i.savedOpportunityId === id))) {
+    writeHistory(
+      history.map((r) => ({
+        ...r,
+        items: r.items.map((i) => (i.savedOpportunityId === id ? { ...i, savedOpportunityId: null } : i))
+      }))
+    )
   }
 }
 
-// --- Last discovery run ------------------------------------------------------------
+// --- Saved discovery searches -------------------------------------------------------
 
-const LAST_DISCOVERY_KEY = 'discovery_last'
+/*
+ * One saved search per sub-discipline and city, most recently run first. Re-running a search
+ * replaces its results (marking what's new since last time), so the list grows with the
+ * student's interests, not with how often they search.
+ */
+const HISTORY_KEY = 'discovery_history'
+const LEGACY_LAST_KEY = 'discovery_last'
+export const MAX_SAVED_SEARCHES = 12
 
-export function getLastDiscovery(): DiscoveryRun | null {
-  return parseJson<DiscoveryRun>(readRaw(LAST_DISCOVERY_KEY) ?? null)
+/**
+ * The saved-search slot a search belongs to: its sub-discipline, city and radius. A different
+ * radius is a different search area, so it gets its own card rather than replacing this one.
+ * Keep in step with discoveryRunKey in the renderer (views/Discover.tsx).
+ */
+export function discoveryRunId(input: DiscoveryInput): string {
+  const discipline = input.subDisciplines.join('+')
+  const city = input.cities.map((c) => `${c.name.trim().toLowerCase()}@${c.radiusMiles ?? 'any'}`).join('+')
+  return `${discipline}|${city}`
 }
 
-export function saveLastDiscovery(run: DiscoveryRun): void {
-  writeRaw(LAST_DISCOVERY_KEY, JSON.stringify(run))
+function writeHistory(runs: DiscoveryRun[]): void {
+  writeRaw(HISTORY_KEY, JSON.stringify(runs.slice(0, MAX_SAVED_SEARCHES)))
+}
+
+export function getDiscoveryHistory(): DiscoveryRun[] {
+  const runs = parseJson<DiscoveryRun[]>(readRaw(HISTORY_KEY) ?? null)
+  // Ids are always derived from the search itself, so runs stored under an older id scheme
+  // still match their refreshes.
+  if (runs) return runs.map((r) => ({ ...r, id: discoveryRunId(r.input) }))
+  // Before saved searches existed only the last run was kept: carry it over.
+  const legacy = parseJson<DiscoveryRun>(readRaw(LEGACY_LAST_KEY) ?? null)
+  return legacy ? [{ ...legacy, id: legacy.id ?? discoveryRunId(legacy.input) }] : []
+}
+
+export function getLastDiscovery(): DiscoveryRun | null {
+  return getDiscoveryHistory()[0] ?? null
+}
+
+const itemIdentity = (i: { companyName: string; roleTitle: string }) =>
+  `${i.companyName.trim().toLowerCase()}|${i.roleTitle.trim().toLowerCase()}`
+
+/**
+ * Stores a finished search in its slot and moves it to the front. When the slot had an earlier
+ * run, results it didn't have are marked new. Returns the run as stored.
+ */
+export function saveDiscoveryRun(run: DiscoveryRun): DiscoveryRun {
+  const history = getDiscoveryHistory()
+  const previous = history.find((r) => r.id === run.id)
+  const seen = previous ? new Set(previous.items.map(itemIdentity)) : null
+  const stored: DiscoveryRun = {
+    ...run,
+    items: run.items.map((i) => ({ ...i, isNew: seen ? !seen.has(itemIdentity(i)) : false }))
+  }
+  writeHistory([stored, ...history.filter((r) => r.id !== run.id)])
+  return stored
+}
+
+/** Updates one saved search in place (for example, marking a result as saved). */
+export function updateDiscoveryRun(id: string, update: (run: DiscoveryRun) => DiscoveryRun): void {
+  writeHistory(getDiscoveryHistory().map((r) => (r.id === id ? update(r) : r)))
+}
+
+export function removeDiscoveryRun(id: string): DiscoveryRun[] {
+  const next = getDiscoveryHistory().filter((r) => r.id !== id)
+  writeHistory(next)
+  return next
 }

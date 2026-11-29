@@ -3,7 +3,15 @@
  * module for a model; it never imports a provider package directly. Main process only.
  */
 import { createHash } from 'node:crypto'
-import { APICallError, RetryError, generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai'
+import {
+  APICallError,
+  RetryError,
+  generateText,
+  streamText,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet
+} from 'ai'
 import { z } from 'zod'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -16,8 +24,11 @@ import type {
   AppError,
   ProviderInput,
   SourceLink,
-  TestConnectionResult
+  TestConnectionResult,
+  TaskModelTestResult
 } from '@shared/types'
+import { AI_TASKS, type AITask, type TaskModels } from '@shared/models'
+import { logAIError } from './errorLog'
 import * as keyStore from './keyStore'
 import { resolveRedirectLinks } from './linkCheck'
 import { getActiveProvider, setActiveProvider } from './settingsService'
@@ -63,7 +74,8 @@ export function createModel(cfg: ResolvedConfig): LanguageModel {
   }
 }
 
-async function resolveActive(): Promise<ResolvedConfig> {
+/** The active provider's key plus the model configured for `task` (custom endpoints: their one model). */
+async function resolveActive(task: AITask): Promise<ResolvedConfig> {
   const provider = getActiveProvider()
   if (!provider) throw new AIServiceError('missing_key', 'No AI provider is set up yet. Add one in Settings.')
   const status = keyStore.getProviderStatus(provider)
@@ -71,7 +83,8 @@ async function resolveActive(): Promise<ResolvedConfig> {
   if (!apiKey) {
     throw new AIServiceError('missing_key', `No API key is saved for ${PROVIDER_LABEL[provider]}. Add one in Settings.`)
   }
-  return { provider, apiKey, model: status.model, baseURL: status.baseURL }
+  const model = status.taskModels ? status.taskModels[task] : status.model
+  return { provider, apiKey, model, baseURL: status.baseURL }
 }
 
 /** Whether the provider can run live web search (REQ-DISC-04). Custom endpoints cannot. */
@@ -120,6 +133,71 @@ function webSearchTools(
   }
 }
 
+// --- Streaming long calls -----------------------------------------------------------
+
+/*
+ * Long AI calls are streamed rather than awaited as one response. Some home routers, ISPs and
+ * security tools cut any HTTPS request that has sent no data for ~60 seconds, and a web search
+ * (plus the model's thinking) regularly takes longer than that. Streaming keeps bytes flowing:
+ * Anthropic sends ping events, and Gemini streams thought summaries when asked to
+ * (includeThoughts); without them Gemini is silent until it has finished searching.
+ */
+
+interface StreamArgs {
+  model: LanguageModel
+  system: string
+  tools?: ToolSet
+  maxOutputTokens: number
+  maxRetries: number
+  abortSignal: AbortSignal
+  input: { prompt: string } | { messages: ModelMessage[] }
+}
+
+/** Provider options that make the provider emit data while it works. */
+function keepAliveOptions(provider: AIProviderId, withThoughts: boolean) {
+  return provider === 'google' && withThoughts
+    ? { google: { thinkingConfig: { includeThoughts: true } } }
+    : undefined
+}
+
+/** Thought summaries count against Gemini's output budget, so give it more room. */
+function outputBudget(provider: AIProviderId, base: number): number {
+  return provider === 'google' ? base * 3 : base
+}
+
+async function streamOnce(provider: AIProviderId, args: StreamArgs, withThoughts: boolean) {
+  // The stream's own promises reject with a generic "no output" error; keep the real cause.
+  let streamError: unknown
+  const { input, ...rest } = args
+  const common = {
+    ...rest,
+    providerOptions: keepAliveOptions(provider, withThoughts),
+    onError: ({ error }: { error: unknown }) => {
+      streamError ??= error
+    }
+  }
+  const s = 'messages' in input ? streamText({ ...common, messages: input.messages }) : streamText({ ...common, prompt: input.prompt })
+  try {
+    const [text, steps] = await Promise.all([s.text, s.steps])
+    return { text, steps }
+  } catch (err) {
+    throw streamError ?? err
+  }
+}
+
+/**
+ * Runs a streamed call and returns the final text and steps. If a model rejects the thinking
+ * option (an older, non-thinking Gemini), retries once without it.
+ */
+async function streamCall(provider: AIProviderId, args: StreamArgs) {
+  try {
+    return await streamOnce(provider, args, true)
+  } catch (err) {
+    if (provider === 'google' && isBadRequest(err)) return streamOnce(provider, args, false)
+    throw err
+  }
+}
+
 function webSearchUnavailable(): AIServiceError {
   return new AIServiceError(
     'web_search_unavailable',
@@ -138,21 +216,22 @@ export async function researchWithWebSearch(opts: {
   /** Sites the search must skip (Anthropic only; other providers rely on the prompt). */
   blockedDomains?: string[]
 }): Promise<ModelInfo & { text: string; sources: SourceLink[] }> {
-  const cfg = await resolveActive()
+  const cfg = await resolveActive('research')
   if (!supportsWebSearch(cfg.provider)) throw webSearchUnavailable()
 
   const run = (variant: 'new' | 'basic') =>
-    generateText({
+    streamCall(cfg.provider, {
       model: createModel(cfg),
       system: opts.system,
-      prompt: opts.prompt,
+      input: { prompt: opts.prompt },
       tools: webSearchTools(cfg, opts.maxSearches ?? 6, variant, opts.blockedDomains),
-      maxOutputTokens: 8000,
+      maxOutputTokens: outputBudget(cfg.provider, 8000),
       maxRetries: 1,
-      abortSignal: AbortSignal.timeout(240_000)
+      abortSignal: AbortSignal.timeout(300_000)
     })
 
   let result: Awaited<ReturnType<typeof run>>
+  const startedAt = Date.now()
   try {
     const variant = cfg.provider === 'anthropic' ? anthropicSearchVersion(cfg.model) : 'new'
     try {
@@ -163,6 +242,7 @@ export async function researchWithWebSearch(opts: {
       else throw err
     }
   } catch (err) {
+    logAIError({ operation: 'web_research', provider: cfg.provider, model: cfg.model, startedAt, error: err })
     throw toAIServiceError(err, cfg.provider)
   }
 
@@ -182,8 +262,10 @@ export async function generateStructured<T>(opts: {
   prompt: string
   /** Used in the error message, e.g. "firm dossier". */
   label: string
+  /** Which configured model to use: extraction (reformatting), analysis or writing. */
+  task: Exclude<AITask, 'research'>
 }): Promise<ModelInfo & { data: T }> {
-  const cfg = await resolveActive()
+  const cfg = await resolveActive(opts.task)
   const model = createModel(cfg)
   const jsonSchema = JSON.stringify(z.toJSONSchema(opts.schema, { io: 'input', unrepresentable: 'any' }))
   const system = `${opts.system}
@@ -194,17 +276,19 @@ ${jsonSchema}`
   const messages: ModelMessage[] = [{ role: 'user', content: opts.prompt }]
   for (let attempt = 0; attempt < 2; attempt++) {
     let text: string
+    const startedAt = Date.now()
     try {
-      const result = await generateText({
+      const result = await streamCall(cfg.provider, {
         model,
         system,
-        messages,
-        maxOutputTokens: 8000,
+        input: { messages: [...messages] },
+        maxOutputTokens: outputBudget(cfg.provider, 8000),
         maxRetries: 1,
-        abortSignal: AbortSignal.timeout(180_000)
+        abortSignal: AbortSignal.timeout(240_000)
       })
       text = result.text
     } catch (err) {
+      logAIError({ operation: `structured:${opts.label}`, provider: cfg.provider, model: cfg.model, startedAt, error: err })
       throw toAIServiceError(err, cfg.provider)
     }
 
@@ -333,6 +417,7 @@ export async function testConnection(input: ProviderInput): Promise<TestConnecti
       abortSignal: AbortSignal.timeout(30_000)
     })
   } catch (err) {
+    logAIError({ operation: 'test_connection', provider: cfg.provider, model: cfg.model, startedAt: started, error: err })
     throw toAIServiceError(err, cfg.provider)
   }
 
@@ -371,6 +456,58 @@ export async function saveProvider(input: ProviderInput): Promise<AIConfigSnapsh
   return getConfigSnapshot()
 }
 
+/**
+ * Applies a change to some tasks' models, keeping the others as they are; null resets every
+ * task. Merging here (not in the renderer) means two quick changes can't overwrite each other.
+ */
+export async function setTaskModels(
+  provider: AIProviderId,
+  patch: Partial<TaskModels> | null
+): Promise<AIConfigSnapshot> {
+  const current = keyStore.getProviderStatus(provider).taskOverrides
+  keyStore.saveTaskModels(provider, patch === null ? null : { ...current, ...patch })
+  return getConfigSnapshot()
+}
+
+/**
+ * Pings each distinct task model with the saved key, so a typo or a model the key can't use
+ * shows up in Settings instead of halfway through a long search.
+ */
+export async function testTaskModels(provider: AIProviderId): Promise<TaskModelTestResult[]> {
+  const status = keyStore.getProviderStatus(provider)
+  if (!status.taskModels) return []
+  const apiKey = await keyStore.readApiKey(provider)
+  if (!apiKey) {
+    throw new AIServiceError('missing_key', `Save an API key for ${PROVIDER_LABEL[provider]} first.`)
+  }
+  const models = status.taskModels
+  const byModel = new Map<string, Promise<Omit<TaskModelTestResult, 'task' | 'model'>>>()
+  for (const task of AI_TASKS) {
+    const model = models[task]
+    if (byModel.has(model)) continue
+    const started = Date.now()
+    byModel.set(
+      model,
+      generateText({
+        model: createModel({ provider, apiKey, model, baseURL: null }),
+        prompt: 'Reply with the single word: ok',
+        maxOutputTokens: 64,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(30_000)
+      }).then(
+        () => ({ ok: true, latencyMs: Date.now() - started, message: null }),
+        (err: unknown) => {
+          logAIError({ operation: 'test_task_model', provider, model, startedAt: started, error: err })
+          return { ok: false, latencyMs: null, message: toAIServiceError(err, provider).message }
+        }
+      )
+    )
+  }
+  return Promise.all(
+    AI_TASKS.map(async (task) => ({ task, model: models[task], ...(await byModel.get(models[task])!) }))
+  )
+}
+
 export async function removeKey(provider: AIProviderId): Promise<AIConfigSnapshot> {
   keyStore.removeKey(provider)
   pendingVerified.delete(provider)
@@ -394,6 +531,13 @@ export function toAIServiceError(err: unknown, provider: AIProviderId): AIServic
   const name = PROVIDER_LABEL[provider]
   const Name = name.charAt(0).toUpperCase() + name.slice(1)
   const inner = RetryError.isInstance(err) ? err.lastError : err
+
+  if (isDroppedConnection(inner)) {
+    return new AIServiceError(
+      'network',
+      `The connection to ${name} was closed partway through a long request. Something on your network (a router, firewall, VPN or security software) may be cutting off long connections. Try again, or try a different network.`
+    )
+  }
 
   // The SDK wraps failed fetches as an APICallError with no HTTP status.
   if (APICallError.isInstance(inner) && inner.statusCode === undefined) {
@@ -440,6 +584,14 @@ function networkError(provider: AIProviderId, name: string): AIServiceError {
       ? 'Couldn’t reach the custom endpoint. Check the base URL and that the server is running.'
       : `Couldn’t reach ${name}. Check your internet connection and try again.`
   )
+}
+
+/** The server or something in between closed an established connection mid-request. */
+function isDroppedConnection(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const cause = (err as { cause?: { code?: string; message?: string } }).cause
+  if (cause?.code === 'UND_ERR_SOCKET' || cause?.code === 'ECONNRESET') return true
+  return /other side closed|socket hang up|terminated/i.test(`${err.message} ${cause?.message ?? ''}`)
 }
 
 function isNetworkError(err: unknown): boolean {

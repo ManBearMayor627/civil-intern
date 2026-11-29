@@ -1,37 +1,28 @@
 import * as React from 'react'
-import { CheckCircle2, Circle } from 'lucide-react'
-import type { Accent, AIProviderId, TextScale, ThemePreference } from '@shared/types'
+import { BookOpen, CheckCircle2, Circle } from 'lucide-react'
+import type { AIProviderId, TextScale, ThemePreference } from '@shared/types'
 import { useApp } from '@/app-context'
 import { call, errorMessage } from '@/lib/api'
-import { PROVIDERS, providerMeta } from '@/lib/providers'
+import { PROVIDERS } from '@/lib/providers'
 import { RadioCards, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
 import { Alert, Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/primitives'
 import { ProviderForm } from '@/components/ProviderForm'
+import { Button } from '@/components/ui/button'
+import { TaskModelsCard } from '@/components/TaskModelsCard'
+import { BannedPhrasesCard } from '@/components/BannedPhrasesCard'
 import { ExternalLink } from '@/components/ExternalLink'
+import { getIntroMode, setIntroMode, type IntroMode } from '@/components/Splash'
 
-/** Accent swatches; the colours match the --primary tokens in index.css for each theme. */
-const ACCENT_OPTIONS: { value: Accent; label: string; light: string; dark: string }[] = [
-  { value: 'pine', label: 'Pine', light: '#1b5b46', dark: '#5ee0b5' },
-  { value: 'glacier', label: 'Glacier', light: '#1d5c8c', dark: '#7cc4f2' },
-  { value: 'aurora', label: 'Aurora', light: '#5b47b0', dark: '#b7a3f5' },
-  { value: 'ember', label: 'Ember', light: '#9a4a12', dark: '#f2b270' },
-  { value: 'rose', label: 'Rose', light: '#a32e57', dark: '#f29bb4' }
-]
-
-export function SettingsView() {
-  const { settings, updateSettings, aiConfig, setAiConfig } = useApp()
-  const isDark =
-    settings.theme === 'dark' ||
-    (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+export function SettingsView({ onOpenSetupGuide }: { onOpenSetupGuide?: () => void } = {}) {
+  const { settings, updateSettings, aiConfig } = useApp()
   const [tab, setTab] = React.useState<AIProviderId>(aiConfig.activeProvider ?? 'anthropic')
   const [error, setError] = React.useState<string | null>(null)
+  const [intro, setIntro] = React.useState<IntroMode>(getIntroMode)
   const [info, setInfo] = React.useState<{ version: string; dbPath: string } | null>(null)
 
   React.useEffect(() => {
     call(window.api.app.info()).then(setInfo).catch(() => setInfo(null))
   }, [])
-
-  const configured = aiConfig.providers.filter((p) => p.hasKey)
 
   const change = async (fn: () => Promise<void>) => {
     setError(null)
@@ -45,7 +36,7 @@ export function SettingsView() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">Changes apply immediately and are saved on this computer.</p>
       </header>
 
@@ -54,7 +45,7 @@ export function SettingsView() {
       <Card aria-labelledby="appearance-heading">
         <CardHeader>
           <CardTitle id="appearance-heading">Appearance</CardTitle>
-          <CardDescription>Theme, accent color and text size for the whole app.</CardDescription>
+          <CardDescription>Theme and text size for the whole app.</CardDescription>
         </CardHeader>
         <div className="space-y-6">
           <fieldset className="space-y-3">
@@ -65,34 +56,32 @@ export function SettingsView() {
               onValueChange={(theme) => void change(() => updateSettings({ theme }))}
               className="sm:grid-cols-3"
               options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
+                { value: 'light', label: 'Sandstone', description: 'Light' },
+                { value: 'dark', label: 'Asphalt', description: 'Dark' },
                 { value: 'system', label: 'System', description: 'Match your OS setting' }
               ]}
             />
           </fieldset>
           <fieldset className="space-y-3">
-            <legend className="text-sm font-medium">Accent color</legend>
-            <RadioCards<Accent>
-              ariaLabel="Accent color"
-              value={settings.accent}
-              onValueChange={(accent) => void change(() => updateSettings({ accent }))}
-              className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-              options={ACCENT_OPTIONS.map((a) => ({
-                value: a.value,
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-4 shrink-0 rounded-full border border-border-strong"
-                      style={{ backgroundColor: isDark ? a.dark : a.light }}
-                    />
-                    {a.label}
-                  </span>
-                ),
-                description: a.value === 'pine' ? 'Default' : undefined
-              }))}
+            <legend className="text-sm font-medium">Launch intro</legend>
+            <RadioCards<IntroMode>
+              ariaLabel="Launch intro"
+              value={intro}
+              onValueChange={(v) => {
+                setIntroMode(v)
+                setIntro(v)
+              }}
+              className="sm:grid-cols-3"
+              options={[
+                { value: 'sound', label: 'With sound', description: 'Bridge animation and sound effects' },
+                { value: 'silent', label: 'Silent', description: 'Animation only' },
+                { value: 'off', label: 'Off', description: 'Open straight to the app' }
+              ]}
             />
+            <p className="text-xs text-muted-foreground">
+              Plays for about 10 seconds when CivilIntern opens. Press any key to skip. If Windows is set to reduce animations,
+              it shows as a still title card instead.
+            </p>
           </fieldset>
           <fieldset className="space-y-3">
             <legend className="text-sm font-medium">Text size</legend>
@@ -115,30 +104,17 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle id="ai-heading">AI providers</CardTitle>
           <CardDescription>
-            Keys are stored separately per provider, so you can switch without re-entering them.
+            Save a key for each provider you want to use. Keys are stored separately, so you can switch without
+            re-entering them. Choose which one CivilIntern uses under <strong>Your AI provider and models</strong> below.
           </CardDescription>
-        </CardHeader>
-
-        <fieldset className="mb-8 space-y-3">
-          <legend className="text-sm font-medium">Active provider</legend>
-          {configured.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Save a key below to choose an active provider.</p>
-          ) : (
-            <RadioCards<AIProviderId>
-              ariaLabel="Active provider"
-              value={aiConfig.activeProvider ?? undefined}
-              onValueChange={(p) =>
-                void change(async () => setAiConfig(await call(window.api.ai.setActiveProvider(p))))
-              }
-              className="sm:grid-cols-2"
-              options={configured.map((p) => ({
-                value: p.provider,
-                label: providerMeta(p.provider).name,
-                description: `${p.model}${p.verifiedAt ? '' : ' · not verified'}`
-              }))}
-            />
+          {onOpenSetupGuide && (
+            <div className="pt-2">
+              <Button variant="accent" onClick={onOpenSetupGuide}>
+                <BookOpen aria-hidden="true" /> Open setup guide
+              </Button>
+            </div>
           )}
-        </fieldset>
+        </CardHeader>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as AIProviderId)}>
           <TabsList aria-label="Provider to configure">
@@ -158,7 +134,7 @@ export function SettingsView() {
           </TabsList>
           {PROVIDERS.map((p) => (
             <TabsContent key={p.id} value={p.id} className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-              <div className="rounded-2xl border border-border bg-surface-2 p-4 text-sm leading-relaxed">
+              <div className="rounded-lg border border-border bg-background p-4 text-sm leading-relaxed">
                 <h3 className="mb-2 font-medium">How to get a key</h3>
                 {p.instructions}
               </div>
@@ -167,6 +143,10 @@ export function SettingsView() {
           ))}
         </Tabs>
       </Card>
+
+      <TaskModelsCard />
+
+      <BannedPhrasesCard />
 
       <Card aria-labelledby="about-heading">
         <CardHeader>

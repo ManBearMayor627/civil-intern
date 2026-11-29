@@ -15,7 +15,7 @@ function createWindow(): BrowserWindow {
     show: false,
     title: 'CivilIntern',
     autoHideMenuBar: true,
-    backgroundColor: '#101618',
+    backgroundColor: '#0b0f14',
     // Packaged builds take their icon from the executable; dev runs need it set explicitly.
     ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'build', 'icon.png') }),
     webPreferences: {

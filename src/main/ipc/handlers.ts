@@ -1,33 +1,39 @@
 import { basename } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { IPC } from '@shared/ipc'
 import type { AppError, Result } from '@shared/types'
 import {
   appSettingsPatchSchema,
   discoveryInputSchema,
-  draftOptionsSchema,
   exportFormatSchema,
   saveLetterSchema,
+  bannedPhrasesSchema,
   discoveryKeySchema,
+  discoveryRunIdSchema,
   documentTypeSchema,
   externalUrlSchema,
   manualImportSchema,
   opportunityIdSchema,
   opportunityPatchSchema,
+  improveResumeSchema,
+  resumeItemStatusSchema,
   providerIdSchema,
   providerInputSchema,
   saveDocumentTextSchema,
+  taskModelsPatchSchema,
   userProfilePatchSchema
 } from '@shared/schemas'
 import type { DocumentType, ImportDocumentResult } from '@shared/types'
 import { DocumentParseError, parseDocumentFile } from '../services/documentParser'
 import * as profile from '../services/profileService'
 import * as ai from '../services/aiService'
+import { getDiscoveryProgress } from '../services/progress'
 import { AppFailure } from '../services/errors'
 import * as opportunities from '../services/opportunityService'
 import * as research from '../services/researchService'
 import * as letters from '../services/coverLetterService'
+import * as resumeTools from '../services/resumeService'
 import { EncryptionUnavailableError } from '../services/keyStore'
 import { getSettings, updateSettings } from '../services/settingsService'
 import { openExternalSafely } from '../services/linkService'
@@ -82,6 +88,10 @@ export function registerIpcHandlers(): void {
   handle(IPC.aiSaveProvider, (_e, input) => ai.saveProvider(providerInputSchema.parse(input)))
   handle(IPC.aiRemoveKey, (_e, provider) => ai.removeKey(providerIdSchema.parse(provider)))
   handle(IPC.aiSetActiveProvider, (_e, provider) => ai.switchActiveProvider(providerIdSchema.parse(provider)))
+  handle(IPC.aiSetTaskModels, (_e, provider, overrides) =>
+    ai.setTaskModels(providerIdSchema.parse(provider), taskModelsPatchSchema.parse(overrides))
+  )
+  handle(IPC.aiTestTaskModels, (_e, provider) => ai.testTaskModels(providerIdSchema.parse(provider)))
 
   handle(IPC.profileGet, () => profile.getProfile())
   handle(IPC.profileUpdate, (_e, patch) => profile.updateProfile(userProfilePatchSchema.parse(patch)))
@@ -99,6 +109,9 @@ export function registerIpcHandlers(): void {
 
   handle(IPC.discoveryRun, (_e, input) => research.runDiscovery(discoveryInputSchema.parse(input)))
   handle(IPC.discoveryGetLast, () => opportunities.getLastDiscovery())
+  handle(IPC.discoveryHistory, () => opportunities.getDiscoveryHistory())
+  handle(IPC.discoveryGetProgress, () => getDiscoveryProgress())
+  handle(IPC.discoveryRemoveRun, (_e, id) => opportunities.removeDiscoveryRun(discoveryRunIdSchema.parse(id)))
   handle(IPC.discoverySave, (_e, key) => research.saveDiscovered(discoveryKeySchema.parse(key)))
 
   handle(IPC.opportunitiesList, () => opportunities.listOpportunities())
@@ -110,6 +123,12 @@ export function registerIpcHandlers(): void {
   })
   handle(IPC.opportunitiesGenerateDossier, (_e, id) => research.generateDossier(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesRunFitCheck, (_e, id) => research.runFitCheck(opportunityIdSchema.parse(id)))
+  handle(IPC.opportunitiesTailoringTips, (_e, id) => resumeTools.tailoringTips(opportunityIdSchema.parse(id)))
+  handle(IPC.resumeGetPlans, () => resumeTools.getPlans())
+  handle(IPC.resumeImprove, (_e, input) => resumeTools.improveResume(improveResumeSchema.parse(input)))
+  handle(IPC.resumeSetItemStatus, (_e, target, itemId, status) =>
+    resumeTools.setItemStatus(z.string().min(1).max(80).parse(target), z.string().min(1).max(64).parse(itemId), resumeItemStatusSchema.parse(status))
+  )
   handle(IPC.opportunitiesFindRequirements, (_e, id) => research.findRequirements(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesCheckLink, (_e, id) => research.recheckLink(opportunityIdSchema.parse(id)))
   handle(IPC.opportunitiesUpdate, (_e, id, patch) =>
@@ -117,12 +136,13 @@ export function registerIpcHandlers(): void {
   )
 
   handle(IPC.coverLettersList, () => letters.listLetters())
+  handle(IPC.lettersGetBanned, () => letters.getBannedPhrases())
+  handle(IPC.lettersSaveBanned, (_e, list) => letters.saveBannedPhrases(bannedPhrasesSchema.nullable().parse(list)))
   handle(IPC.coverLettersGet, (_e, id) => letters.getLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersSave, (_e, input) => letters.saveLetter(saveLetterSchema.parse(input)))
-  handle(IPC.coverLettersGenerateDraft, (_e, id, options) =>
-    letters.generateDraft(opportunityIdSchema.parse(id), draftOptionsSchema.parse(options ?? {}))
-  )
+  handle(IPC.coverLettersGenerateDraft, (_e, id) => letters.generateDraft(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersReview, (_e, id) => letters.reviewLetter(opportunityIdSchema.parse(id)))
+  handle(IPC.coverLettersRescore, (_e, id) => letters.rescoreLetter(opportunityIdSchema.parse(id)))
   handle(IPC.coverLettersExport, (e, id, format) =>
     letters.exportLetter(
       opportunityIdSchema.parse(id),
@@ -132,6 +152,10 @@ export function registerIpcHandlers(): void {
   )
 
   handle(IPC.linksOpenExternal, (_e, url) => openExternalSafely(externalUrlSchema.parse(url)))
+  handle(IPC.clipboardWriteText, (_e, text) => {
+    clipboard.writeText(z.string().max(100_000).parse(text))
+    return null
+  })
 
   handle(IPC.appInfo, () => ({ version: app.getVersion(), dbPath: getDbPath(), platform: process.platform }))
 }

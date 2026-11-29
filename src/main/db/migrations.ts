@@ -84,5 +84,46 @@ export const MIGRATIONS: string[] = [
   // 3: result of the last live check of source_url.
   `
   ALTER TABLE opportunities ADD COLUMN link_check_json TEXT;
+  `,
+  // 4: per-task model choices for a provider family (JSON of the tasks the user changed).
+  `
+  ALTER TABLE ai_providers ADD COLUMN task_models_json TEXT;
+  `,
+  // 5: keep a model the user picked before per-task models existed (it ran every task), then
+  // point the key check at the current recommended model. Old defaults: claude-opus-5-5,
+  // gemini-pro-latest, gpt-5.5; anyone still on those gets the new recommended models.
+  `
+  UPDATE ai_providers
+  SET task_models_json = json_object('extraction', model, 'research', model, 'analysis', model, 'writing', model)
+  WHERE task_models_json IS NULL
+    AND trim(model) <> ''
+    AND ((provider = 'anthropic' AND model NOT IN ('claude-opus-5-5', 'claude-haiku-5-5'))
+      OR (provider = 'google' AND model NOT IN ('gemini-pro-latest', 'gemini-4-hydrogen'))
+      OR (provider = 'openai' AND model NOT IN ('gpt-5.5', 'gpt-6-luna')));
+  UPDATE ai_providers SET model = 'claude-haiku-5-5' WHERE provider = 'anthropic';
+  UPDATE ai_providers SET model = 'gemini-4-hydrogen' WHERE provider = 'google';
+  UPDATE ai_providers SET model = 'gpt-6-luna' WHERE provider = 'openai';
+  `,
+  // 6: cover letter details about the student (docs/cover-letter-requirements.md §3.1).
+  `
+  ALTER TABLE user_profile ADD COLUMN letter_details_json TEXT;
+  `,
+  // 7: the review loop's scorecard for a letter (REQ-CLG-19–21).
+  `
+  ALTER TABLE cover_letters ADD COLUMN scorecard_json TEXT;
+  `,
+  // 8: star ratings, tailoring tips and "resume sent" per opportunity (docs/phase-2-requirements.md Phase 2).
+  `
+  ALTER TABLE opportunities ADD COLUMN stars INTEGER;
+  ALTER TABLE opportunities ADD COLUMN stars_by_student INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE opportunities ADD COLUMN tailoring_json TEXT;
+  ALTER TABLE opportunities ADD COLUMN resume_sent_json TEXT;
+  `,
+  // 9: stars for opportunities whose fit check ran before stars existed (REQ-RES-02).
+  `
+  UPDATE opportunities
+  SET stars = CASE json_extract(fit_check_json, '$.matchLevel')
+      WHEN 'Strong' THEN 4 WHEN 'Moderate' THEN 3 WHEN 'Stretch' THEN 2 END
+  WHERE stars IS NULL AND stars_by_student = 0 AND fit_check_json IS NOT NULL;
   `
 ]

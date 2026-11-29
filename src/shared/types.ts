@@ -1,12 +1,12 @@
 // Shared IPC contracts between Main, Preload and Renderer.
 // Keep this file free of Node/Electron imports so the renderer can use it.
 
+import type { AITask, TaskModels } from './models'
+import type { LetterDetails } from './letters'
+import type { BannedPhrase } from './letterQuality'
+
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type TextScale = 100 | 115 | 125
-
-/** Main (accent) colour. Every accent has light and dark variants that meet WCAG 2.1 AA. */
-export const ACCENTS = ['pine', 'glacier', 'aurora', 'ember', 'rose'] as const
-export type Accent = (typeof ACCENTS)[number]
 
 export const AI_PROVIDERS = ['anthropic', 'google', 'openai', 'custom'] as const
 export type AIProviderId = (typeof AI_PROVIDERS)[number]
@@ -14,7 +14,6 @@ export type AIProviderId = (typeof AI_PROVIDERS)[number]
 export interface AppSettings {
   theme: ThemePreference
   textScale: TextScale
-  accent: Accent
 }
 
 /** Public, key-free view of one provider's configuration. The raw key never leaves Main. */
@@ -26,6 +25,19 @@ export interface ProviderStatus {
   model: string
   baseURL: string | null
   verifiedAt: string | null
+  /** Model used for each task (recommended defaults plus the user's changes); null for custom endpoints. */
+  taskModels: TaskModels | null
+  /** Only the tasks the user changed from the recommended model. */
+  taskOverrides: Partial<TaskModels>
+}
+
+/** Result of pinging one task's model with the saved key. */
+export interface TaskModelTestResult {
+  task: AITask
+  model: string
+  ok: boolean
+  latencyMs: number | null
+  message: string | null
 }
 
 export interface AIConfigSnapshot {
@@ -72,7 +84,7 @@ export type DocumentErrorCode =
   | 'file_unreadable'
 
 export interface AppError {
-  code: AIErrorCode | DocumentErrorCode | 'validation' | 'not_found' | 'resume_missing' | 'internal'
+  code: AIErrorCode | DocumentErrorCode | 'validation' | 'not_found' | 'resume_missing' | 'profile_incomplete' | 'internal'
   message: string
   /** For document errors: the name of the file that failed, so the paste fallback can keep it. */
   filename?: string
@@ -132,6 +144,8 @@ export interface UserProfile {
   targetCities: TargetCity[]
   subDisciplines: SubDiscipline[]
   skills: string[]
+  /** Cover letter details: standing, major, availability, logistics (REQ-CLG-01). */
+  letterDetails: LetterDetails
   updatedAt: string | null
 }
 
@@ -197,6 +211,11 @@ export interface OpportunityPatch {
   /** YYYY-MM-DD, or null to clear. */
   deadline?: string | null
   notes?: string
+  /** Sets the stars as the student's own (1–5); null goes back to the fit check's stars. */
+  stars?: number | null
+  resumeSent?: ResumeSent | null
+  /** Ticks one tailoring tip on or off. */
+  tailoringItem?: { id: string; done: boolean }
 }
 
 /** A web page returned by the provider's search tool. */
@@ -299,9 +318,83 @@ export interface Opportunity {
   requirements: OpportunityRequirements | null
   /** Last live check of sourceUrl; null if never checked. */
   linkCheck: LinkCheck | null
+  /** 1–5, set from the fit check until the student sets it (REQ-RES-01–03); null if unrated. */
+  stars: number | null
+  starsByStudent: boolean
+  /** Tailoring tips for this posting (REQ-RES-11–13); null until requested. */
+  tailoring: TailoringTips | null
+  /** Which resume file the student sent (REQ-RES-14); null until recorded. */
+  resumeSent: ResumeSent | null
   notes: string
   createdAt: string
   updatedAt: string
+}
+
+// --- Resume improvement and tailoring (docs/phase-2-requirements.md Phase 2) --------
+
+export const RESUME_CHANGE_KINDS = ['Order', 'Emphasis', 'Wording', 'Cut'] as const
+export type ResumeChangeKind = (typeof RESUME_CHANGE_KINDS)[number]
+
+/** One suggested change to the student's resume. Never adds anything the resume lacks. */
+export interface ResumeChange {
+  id: string
+  kind: ResumeChangeKind
+  /** Exact text from the Master Resume. */
+  original: string
+  /** The new text, or for Order and Cut, what to do. */
+  change: string
+  reason: string
+  /** e.g. "3 of these 4 postings mention field engineering". */
+  pattern: string | null
+}
+
+/** suggested: waiting for Add / Dismiss. todo: on the to-do list. done: ticked off. */
+export type ResumeChangeStatus = 'suggested' | 'todo' | 'done' | 'dismissed'
+
+export interface ResumePlanItem extends ResumeChange {
+  status: ResumeChangeStatus
+  addedAt: string
+}
+
+/** The to-do list for one sub-discipline version of the resume, or "All" (REQ-RES-08). */
+export interface ResumePlan {
+  /** A sub-discipline, or "All" for the Master Resume itself. */
+  target: string
+  items: ResumePlanItem[]
+  /** The postings the last run learned from. */
+  postings: { id: string; label: string }[]
+  updatedAt: string
+}
+
+export interface ImproveResumeInput {
+  target: string
+  opportunityIds: string[]
+}
+
+export interface ImproveResumeResult {
+  plan: ResumePlan
+  /** Suggestions dropped because they added something the resume doesn't contain. */
+  droppedCount: number
+}
+
+export interface TailoringItem extends ResumeChange {
+  done: boolean
+}
+
+export interface TailoringTips {
+  items: TailoringItem[]
+  droppedCount: number
+  provider: AIProviderId
+  model: string
+  generatedAt: string
+}
+
+export interface ResumeSent {
+  /** e.g. "Resume_Structural.docx". */
+  label: string
+  /** YYYY-MM-DD. */
+  date: string | null
+  note: string
 }
 
 export interface DiscoveryInput {
@@ -327,9 +420,24 @@ export interface DiscoveredItem {
   linkCheck?: LinkCheck | null
   /** Set when this result is already saved as an opportunity. */
   savedOpportunityId: string | null
+  /** True when a refreshed search found this result and the previous run of it didn't. */
+  isNew?: boolean
+}
+
+/** The stages of a discovery search, in order, for the live progress list. */
+export const DISCOVERY_STEPS = ['searching', 'reading', 'checking', 'employer'] as const
+export type DiscoveryStep = (typeof DISCOVERY_STEPS)[number]
+
+/** Pushed from Main while a discovery search runs; null when it ends. */
+export interface DiscoveryProgress {
+  step: DiscoveryStep
+  /** One line about what this step found or is doing, e.g. "Found 9 postings and 6 firms". */
+  detail: string | null
 }
 
 export interface DiscoveryRun {
+  /** One saved search per sub-discipline and city: re-running it replaces the previous results. */
+  id: string
   input: DiscoveryInput
   items: DiscoveredItem[]
   sources: SourceLink[]
@@ -356,8 +464,38 @@ export interface ManualImportInput {
 
 // --- Cover Letter Workshop (Milestone 4) -------------------------------------------
 
-export const SUGGESTION_CATEGORIES = ['Firm-Specific', 'Technical Fit', 'Clarity', 'Tone'] as const
-export type SuggestionCategory = (typeof SUGGESTION_CATEGORIES)[number]
+/** The Guide's four scorecard criteria (REQ-CLG-20). Review suggestions are grouped by them (REQ-CLG-22). */
+export const RUBRIC_CRITERIA = ['specificity', 'proof', 'voice', 'structure'] as const
+export type RubricCriterion = (typeof RUBRIC_CRITERIA)[number]
+export const RUBRIC_INFO: Record<RubricCriterion, { label: string; short: string; scale: string }> = {
+  specificity: {
+    label: 'Company and Role Specificity',
+    short: 'Specificity',
+    scale: '4: names a specific project, practice area or office of this firm and ties it to the role. 1: could be sent to any firm.'
+  },
+  proof: {
+    label: 'Technical and Practical Proof',
+    short: 'Proof',
+    scale: '4: one concrete project, lab or job with the tools used and what came of it. 1: only claims of skills.'
+  },
+  voice: {
+    label: 'Voice and Authenticity',
+    short: 'Voice',
+    scale:
+      '4: sounds like a capable, curious student; plain, natural and genuine, with no awkward phrasing. Score 3 or lower for any clumsy or unnatural sentence, such as a parenthetical aside or a qualification that reads oddly aloud. 1: clichés, flattery or inflated claims.'
+  },
+  structure: {
+    label: 'Structure and Conciseness',
+    short: 'Structure',
+    scale:
+      '4: clear paragraphs in a logical order, skimmable in 20 seconds, and every sentence adds a specific fact or insight. Score 3 or lower if any sentence is generic filler anyone could write, or if a list of items slows the reader. A brief closing thank-you is expected and is not filler. 1: rambling or disorganized.'
+  }
+}
+/** A total below this, or any criterion below 3, means the letter needs work (REQ-CLG-19b, 21). */
+export const SCORE_TARGET = { total: 13, min: 3 }
+
+export const SUGGESTION_CATEGORIES = RUBRIC_CRITERIA
+export type SuggestionCategory = RubricCriterion
 export type SuggestionStatus = 'pending' | 'applied' | 'dismissed'
 
 export interface LetterSuggestion {
@@ -370,13 +508,62 @@ export interface LetterSuggestion {
   status: SuggestionStatus
 }
 
+export type ClaimSource = 'resume' | 'student' | 'posting' | 'dossier' | 'none'
+
+export interface CriterionScore {
+  criterion: RubricCriterion
+  /** 1–4. */
+  score: number
+  reason: string
+  /** For scores below 4: the exact sentence responsible, and one concrete fix. */
+  quote?: string
+  fix?: string
+}
+
+/** The review loop's verdict on a letter (REQ-CLG-19–21). */
+export interface LetterScorecard {
+  criteria: CriterionScore[]
+  /** Sum of the four scores, out of 16. */
+  total: number
+  /** Factual claims with no supporting source (REQ-CLG-19). */
+  unsourcedClaims: string[]
+  /** How many claims the trace checked. */
+  claimCount: number
+  /** Ids of the quality gates that failed on the scored text. */
+  failedGates: string[]
+  /** Revisions in the released text (0–2). Can be fewer than roundsRun if an earlier version scored best. */
+  revisions: number
+  /** Revision rounds the loop attempted. Missing on scorecards saved before this existed. */
+  roundsRun?: number
+  /** Set when no version passed the must-pass checks (REQ-CLG-19c). */
+  warning: string | null
+  /** True when the student rescored after editing. */
+  rescored: boolean
+  /** The exact text that was scored, so the Workshop knows when it was edited since. */
+  scoredContent: string
+  scoredAt: string
+}
+
 export interface CoverLetter {
   id: string
   opportunityId: string
   title: string
   content: string
   suggestions: LetterSuggestion[]
+  scorecard: LetterScorecard | null
   updatedAt: string
+}
+
+/** The stages of the pre-release review loop, for the Workshop's live progress list (REQ-CLG-19d). */
+export const LETTER_STEPS = ['drafting', 'checking', 'revising', 'done'] as const
+export type LetterStep = (typeof LETTER_STEPS)[number]
+
+/** Pushed from Main while a draft or rescore runs; step null when it ends. */
+export interface LetterProgress {
+  opportunityId: string
+  step: LetterStep | null
+  /** One line, e.g. "Round 1 of 2: fixing 3 problems". */
+  detail: string | null
 }
 
 export interface CoverLetterSummary {
@@ -386,18 +573,16 @@ export interface CoverLetterSummary {
   updatedAt: string
 }
 
-/** Fill-in placeholder the AI leaves where the resume can't support a detail, e.g. "[Add: number of sites surveyed]". */
-export const PLACEHOLDER_PATTERN = /\[Add:[^\]]*\]/g
-
-export interface DraftOptions {
-  /** Present the qualifications paragraph as 2-4 bullet points (ASCE tip 6). */
-  bullets?: boolean
-}
-
 export interface DraftResult {
   letter: CoverLetter
   /** Credentials or software named in the draft that the Master Resume doesn't mention. */
   unsupportedTerms: string[]
+  /** Recommended Profile fields that were empty, and the part of the letter they'd improve. */
+  suggestedDetails: { field: string; effect?: string }[]
+  /** Set when the draft was written but the review loop couldn't finish (e.g. network loss). */
+  reviewError: string | null
+  /** True when the review finished at least one check before the error (so a scorecard exists). */
+  reviewStoppedEarly: boolean
 }
 
 export interface ReviewResult {
@@ -441,10 +626,16 @@ export interface CivilInternApi {
     saveProvider(input: ProviderInput): Promise<Result<AIConfigSnapshot>>
     removeKey(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
     setActiveProvider(provider: AIProviderId): Promise<Result<AIConfigSnapshot>>
+    /** Changes the given tasks' models (others keep theirs); null resets every task to the recommended model. */
+    setTaskModels(provider: AIProviderId, overrides: Partial<TaskModels> | null): Promise<Result<AIConfigSnapshot>>
+    testTaskModels(provider: AIProviderId): Promise<Result<TaskModelTestResult[]>>
   }
   profile: {
     get(): Promise<Result<UserProfile>>
-    update(patch: Partial<Omit<UserProfile, 'updatedAt'>>): Promise<Result<UserProfile>>
+    /** Letter details may be partial: only the given fields change. */
+    update(
+      patch: Partial<Omit<UserProfile, 'updatedAt' | 'letterDetails'>> & { letterDetails?: Partial<LetterDetails> }
+    ): Promise<Result<UserProfile>>
   }
   documents: {
     list(): Promise<Result<DocumentRecord[]>>
@@ -459,8 +650,16 @@ export interface CivilInternApi {
     run(input: DiscoveryInput): Promise<Result<DiscoveryRun>>
     /** The most recent run, so results survive switching tabs or restarting. */
     getLast(): Promise<Result<DiscoveryRun | null>>
+    /** Saved searches, most recently run first (one per sub-discipline and city, up to 12). */
+    history(): Promise<Result<DiscoveryRun[]>>
+    /** Removes a saved search; saved opportunities are not affected. Returns the new list. */
+    removeRun(id: string): Promise<Result<DiscoveryRun[]>>
     /** Saves a discovered result as an opportunity. */
     save(key: string): Promise<Result<Opportunity>>
+    /** The running search's current step, or null when none is running. */
+    getProgress(): Promise<Result<DiscoveryProgress | null>>
+    /** Listens for live progress of a running search; returns a function that stops listening. */
+    onProgress(listener: (progress: DiscoveryProgress | null) => void): () => void
   }
   opportunities: {
     list(): Promise<Result<Opportunity[]>>
@@ -468,6 +667,7 @@ export interface CivilInternApi {
     createManual(input: ManualImportInput): Promise<Result<Opportunity>>
     remove(id: string): Promise<Result<null>>
     generateDossier(id: string): Promise<Result<Opportunity>>
+    tailoringTips(id: string): Promise<Result<Opportunity>>
     runFitCheck(id: string): Promise<Result<Opportunity>>
     /** Extracts the listing's requirements from the posting or its description. */
     findRequirements(id: string): Promise<Result<Opportunity>>
@@ -476,20 +676,40 @@ export interface CivilInternApi {
     /** Status, deadline and notes (REQ-TRK-02). Saved immediately. */
     update(id: string, patch: OpportunityPatch): Promise<Result<Opportunity>>
   }
+  resume: {
+    /** Every to-do list, by target (sub-discipline or "All"). */
+    getPlans(): Promise<Result<ResumePlan[]>>
+    /** Suggestions for one target from up to 4 postings (REQ-RES-05–07). */
+    improve(input: ImproveResumeInput): Promise<Result<ImproveResumeResult>>
+    /** Add to the to-do list, tick off, reopen or dismiss one item. */
+    setItemStatus(target: string, itemId: string, status: ResumeChangeStatus): Promise<Result<ResumePlan>>
+  }
   coverLetters: {
     list(): Promise<Result<CoverLetterSummary[]>>
     get(opportunityId: string): Promise<Result<CoverLetter | null>>
     /** Autosave (REQ-CL-06). Creates the letter on first save. */
     save(input: SaveLetterInput): Promise<Result<CoverLetter>>
     /** Rough first draft from the Master Resume and Firm Dossier (REQ-CL-02). */
-    generateDraft(opportunityId: string, options?: DraftOptions): Promise<Result<DraftResult>>
+    generateDraft(opportunityId: string): Promise<Result<DraftResult>>
     /** Structured edit suggestions for the saved letter text (REQ-CL-03). */
     review(opportunityId: string): Promise<Result<ReviewResult>>
+    /** Re-runs the gates, claim trace and critic on the saved text; never changes it (REQ-CLG-20a). */
+    rescore(opportunityId: string): Promise<Result<CoverLetter>>
+    /** Listens for the review loop's live stages; returns a function that stops listening. */
+    onProgress(listener: (progress: LetterProgress) => void): () => void
     /** Writes a business letter and opens the OS save dialog (REQ-CL-07). */
     export(opportunityId: string, format: ExportFormat): Promise<Result<ExportResult>>
+    /** The student's banned-phrase list (defaults until they change it; REQ-CLG-18a). */
+    getBannedPhrases(): Promise<Result<BannedPhrase[]>>
+    /** Saves the banned-phrase list; null resets it to the defaults. */
+    saveBannedPhrases(list: BannedPhrase[] | null): Promise<Result<BannedPhrase[]>>
   }
   links: {
     openExternal(url: string): Promise<Result<OpenExternalResult>>
+  }
+  clipboard: {
+    /** Copies plain text via Electron's clipboard in Main (the renderer has no clipboard permission). */
+    writeText(text: string): Promise<Result<null>>
   }
   app: {
     info(): Promise<Result<{ version: string; dbPath: string; platform: string }>>

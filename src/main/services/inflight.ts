@@ -2,6 +2,9 @@ import { AIServiceError } from './aiService'
 
 const inFlight = new Set<string>()
 
+/** True while a request with this key is running. */
+export const isRunning = (key: string): boolean => inFlight.has(key)
+
 /**
  * Runs `fn` unless a request with the same key is already running, so a double click or a
  * second window can't start a duplicate (and duplicate-cost) AI request (REQ-DISC-02).

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ACCENTS, AI_PROVIDERS, OPPORTUNITY_STATUSES, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, gpaValue, isValidIsoDate } from './letters'
+import { AI_PROVIDERS, OPPORTUNITY_STATUSES, RESUME_CHANGE_KINDS, RUBRIC_CRITERIA, SUB_DISCIPLINES, SUGGESTION_CATEGORIES } from './types'
 
 // Validation for everything that crosses the IPC boundary into Main, and for every
 // structured AI response before it is saved or rendered (see CLAUDE.md).
@@ -8,7 +9,7 @@ export const themeSchema = z.enum(['light', 'dark', 'system'])
 export const textScaleSchema = z.union([z.literal(100), z.literal(115), z.literal(125)])
 
 export const appSettingsPatchSchema = z
-  .object({ theme: themeSchema, textScale: textScaleSchema, accent: z.enum(ACCENTS) })
+  .object({ theme: themeSchema, textScale: textScaleSchema })
   .partial()
   .strict()
 
@@ -34,6 +35,15 @@ export const providerInputSchema = z
     }
   })
 
+const modelIdSchema = z.string().trim().min(1).max(200)
+
+/** Per-task model choices; any task left out uses the recommended model. */
+export const taskModelsPatchSchema = z
+  .object({ extraction: modelIdSchema, research: modelIdSchema, analysis: modelIdSchema, writing: modelIdSchema })
+  .partial()
+  .strict()
+  .nullable()
+
 export const externalUrlSchema = z.string().max(4096)
 
 // --- Profile & documents (Milestone 2) ---------------------------------------------
@@ -52,6 +62,31 @@ export const targetCitySchema = z
 
 const shortText = (max: number) => z.string().trim().max(max)
 
+const isoDate = z.union([z.literal(''), z.string().refine(isValidIsoDate, 'Use a real date, such as 2027-05-26.')])
+const yesNo = z.enum(['Yes', 'No', ''])
+
+/** Partial update of the cover letter details (REQ-CLG-01). */
+export const letterDetailsPatchSchema = z
+  .object({
+    homeLocation: shortText(120),
+    major: shortText(120),
+    standing: z.enum([...ACADEMIC_STANDINGS, '']),
+    graduationMonth: z.enum([...MONTHS, '']),
+    gpa: z.union([
+      z.literal(''),
+      z.string().trim().max(40).refine((g) => gpaValue(g) !== null, 'Enter a GPA between 0 and 4.5, such as 3.4 or 3.4 (major 3.6).')
+    ]),
+    mentionGpa: z.boolean(),
+    availableFrom: isoDate,
+    availableTo: isoDate,
+    relocation: z.enum([...RELOCATION_OPTIONS, '']),
+    driversLicense: yesNo,
+    fieldwork: yesNo,
+    signoffName: shortText(120)
+  })
+  .partial()
+  .strict()
+
 export const userProfilePatchSchema = z
   .object({
     fullName: shortText(120),
@@ -61,7 +96,8 @@ export const userProfilePatchSchema = z
     graduationYear: z.union([z.literal(''), z.string().trim().regex(/^(19|20)\d{2}$/, 'Use a four-digit year.')]),
     targetCities: z.array(targetCitySchema).max(25, 'You can save up to 25 locations.'),
     subDisciplines: z.array(z.enum(SUB_DISCIPLINES)).max(SUB_DISCIPLINES.length),
-    skills: z.array(z.string().trim().min(1).max(60)).max(100, 'You can save up to 100 skills.')
+    skills: z.array(z.string().trim().min(1).max(60)).max(100, 'You can save up to 100 skills.'),
+    letterDetails: letterDetailsPatchSchema
   })
   .partial()
   .strict()
@@ -81,14 +117,15 @@ export const saveDocumentTextSchema = z
 
 export const opportunityIdSchema = z.string().uuid('Unknown opportunity.')
 export const discoveryKeySchema = z.string().min(1).max(64)
+// Older multi-choice searches can have long ids (every sub-discipline and city joined).
+export const discoveryRunIdSchema = z.string().min(1).max(4000)
 
 export const discoveryInputSchema = z
   .object({
-    cities: z.array(targetCitySchema).min(1, 'Choose at least one city or town.').max(10, 'Search up to 10 locations at a time.'),
-    subDisciplines: z
-      .array(z.enum(SUB_DISCIPLINES))
-      .min(1, 'Choose at least one sub-discipline.')
-      .max(SUB_DISCIPLINES.length)
+    // One city and one sub-discipline per search: a search's web lookups are split across
+    // everything asked for, so a focused search returns deeper results.
+    cities: z.array(targetCitySchema).length(1, 'Choose one city or town to search.'),
+    subDisciplines: z.array(z.enum(SUB_DISCIPLINES)).length(1, 'Choose one sub-discipline to search.')
   })
   .strict()
 
@@ -209,7 +246,19 @@ export const opportunityPatchSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-01-31.')
       .refine(isRealDate, 'That date doesn’t exist.')
       .nullable(),
-    notes: z.string().max(5000, 'Notes can be up to 5,000 characters.')
+    notes: z.string().max(5000, 'Notes can be up to 5,000 characters.'),
+    /** A number sets the stars as the student's own; null clears them. */
+    stars: z.number().int().min(1).max(5).nullable(),
+    resumeSent: z
+      .object({
+        label: z.string().trim().min(1, 'Name the file you sent.').max(200),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, 'That date doesn’t exist.').nullable(),
+        note: z.string().max(1000)
+      })
+      .strict()
+      .nullable(),
+    /** Ticks one tailoring tip on or off. */
+    tailoringItem: z.object({ id: z.string().min(1).max(64), done: z.boolean() }).strict()
   })
   .partial()
   .strict()
@@ -231,8 +280,6 @@ export const saveLetterSchema = z
 
 export const exportFormatSchema = z.enum(['docx', 'pdf'])
 
-export const draftOptionsSchema = z.object({ bullets: z.boolean().optional() }).strict()
-
 /** AI: the rough first draft (REQ-CL-02). */
 export const draftResponseSchema = z.object({
   letter: z.string().trim().min(200, 'The letter is too short.').max(8000)
@@ -250,6 +297,66 @@ export const reviewResponseSchema = z.object({
       })
     )
     .max(12)
+})
+
+/** AI: suggested resume changes (REQ-RES-06, REQ-RES-11). */
+export const resumeChangesSchema = z.object({
+  changes: z
+    .array(
+      z.object({
+        kind: z.enum(RESUME_CHANGE_KINDS),
+        original: z.string().transform((v) => v.trim().slice(0, 1500)).pipe(z.string().min(1)),
+        change: z.string().transform((v) => v.trim().slice(0, 1500)),
+        reason: z.string().transform((v) => v.trim().slice(0, 500)).pipe(z.string().min(1)),
+        pattern: z
+          .string()
+          .transform((v) => v.trim().slice(0, 300))
+          .optional()
+      })
+    )
+    .transform((list) => list.slice(0, 12))
+})
+
+export const improveResumeSchema = z
+  .object({
+    target: z.string().trim().min(1).max(80),
+    opportunityIds: z.array(z.string().min(1).max(64)).min(1, 'Pick at least one posting.').max(4, 'Pick up to 4 postings.')
+  })
+  .strict()
+
+export const resumeItemStatusSchema = z.enum(['suggested', 'todo', 'done', 'dismissed'])
+
+/** Trims a model's string to `max` characters instead of failing the whole answer over a wordy field. */
+const clipped = (max: number) => z.string().transform((v) => v.trim().slice(0, max))
+
+/** AI: every factual claim in a letter and where it comes from (REQ-CLG-19). */
+export const claimTraceSchema = z.object({
+  claims: z
+    .array(
+      z.object({
+        claim: clipped(600).pipe(z.string().min(1)),
+        source: z.enum(['resume', 'student', 'posting', 'dossier', 'none']),
+        evidence: clipped(600).default('')
+      })
+    )
+    // A dense letter can have many claims; keep them all rather than failing the check.
+    .transform((list) => list.slice(0, 80))
+})
+
+/** AI: the independent critic's rubric scores (REQ-CLG-19a, REQ-CLG-20). */
+export const criticSchema = z.object({
+  criteria: z
+    .array(
+      z.object({
+        criterion: z.enum(RUBRIC_CRITERIA),
+        score: z.number().int().min(1).max(4),
+        reason: clipped(600).pipe(z.string().min(1)),
+        quote: clipped(1200).optional(),
+        fix: clipped(800).optional()
+      })
+    )
+    .length(4)
+    .refine((list) => new Set(list.map((c) => c.criterion)).size === 4, 'Score each of the four criteria exactly once.')
 })
 
 /** YYYY-MM-DD that names a real calendar day (rejects 2027-02-30, which Date would roll over). */
@@ -273,3 +380,8 @@ function safeUrl(value: string): URL | null {
     return null
   }
 }
+
+/** REQ-CLG-18a: the student's editable banned-phrase list. */
+export const bannedPhrasesSchema = z
+  .array(z.object({ phrase: z.string().trim().max(120), better: z.string().trim().max(300) }).strict())
+  .max(100, 'You can keep up to 100 banned phrases.')

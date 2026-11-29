@@ -1,16 +1,20 @@
 import * as React from 'react'
 import { CheckCircle2, CircleDot, Loader2, MapPin, Plus, TriangleAlert, X } from 'lucide-react'
 import type { DocumentRecord, DocumentType, TargetCity, UserProfile } from '@shared/types'
-import { KNOWN_SOFTWARE as SKILL_SUGGESTIONS, SUB_DISCIPLINES } from '@shared/types'
+import { resumeSkills, type ResumeSkills } from '@shared/letterQuality'
 import { call, errorMessage } from '@/lib/api'
 import { formatSavedAt, formatTime, parseSqliteUtc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { CheckboxField } from '@/components/ui/radix'
 import { Alert, Card, CardDescription, CardHeader, CardTitle, Input, Label } from '@/components/ui/primitives'
 import { DocumentCard } from '@/components/DocumentCard'
+import { ImproveResumeCard } from '@/components/ImproveResumeCard'
+import { CheckboxField, SelectField } from '@/components/ui/radix'
+import { ACADEMIC_STANDINGS, MONTHS, RELOCATION_OPTIONS, describeItems, letterReadiness, type LetterDetails } from '@shared/letters'
+import { DisciplinePicker, DisciplineStyleSwitch } from '@/components/DisciplinePicker'
 
 type Editable = Omit<UserProfile, 'updatedAt'>
-type Section = 'contact' | 'locations' | 'disciplines' | 'skills'
+type ProfilePatch = Partial<Omit<Editable, 'letterDetails'>> & { letterDetails?: Partial<LetterDetails> }
+type Section = 'contact' | 'letter' | 'locations' | 'disciplines' | 'skills'
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
@@ -20,7 +24,7 @@ type SaveState =
 const IDLE: SaveState = { kind: 'idle' }
 
 
-export function ProfileView() {
+export function ProfileView({ onResumeChange }: { onResumeChange?: (hasResume: boolean) => void } = {}) {
   const [profile, setProfile] = React.useState<UserProfile | null>(null)
   const [docs, setDocs] = React.useState<Record<DocumentType, DocumentRecord | null>>({
     master_resume: null,
@@ -32,6 +36,7 @@ export function ProfileView() {
     contact: IDLE,
     locations: IDLE,
     disciplines: IDLE,
+    letter: IDLE,
     skills: IDLE
   })
 
@@ -48,18 +53,35 @@ export function ProfileView() {
   }, [])
 
   /** Persists a partial profile immediately (REQ-PROF-03); the server's copy wins. */
-  const persist = React.useCallback(async (section: Section, patch: Partial<Editable>) => {
+  /** Counts saves so only the newest reply updates the screen. */
+  const latestSave = React.useRef(0)
+
+  /**
+   * Saves a change immediately (REQ-PROF-03) and shows it straight away. Letter details are
+   * sent field by field, so one rejected answer can't block the others. IF a save fails,
+   * the screen is reloaded from what is actually stored, so it never shows unsaved values.
+   */
+  const persist = React.useCallback(async (section: Section, patch: ProfilePatch) => {
     const mark = (s: SaveState) => {
       setSave(s)
       setSections((prev) => ({ ...prev, [section]: s }))
     }
-    setProfile((p) => (p ? { ...p, ...patch } : p))
+    const request = ++latestSave.current
+    setProfile((p) =>
+      p ? { ...p, ...patch, letterDetails: { ...p.letterDetails, ...patch.letterDetails } } : p
+    )
     mark({ kind: 'saving' })
     try {
-      setProfile(await call(window.api.profile.update(patch)))
+      const saved = await call(window.api.profile.update(patch))
+      if (request === latestSave.current) setProfile(saved)
       mark({ kind: 'saved', at: new Date() })
     } catch (err) {
       mark({ kind: 'error', message: errorMessage(err) })
+      call(window.api.profile.get())
+        .then((stored) => {
+          if (request === latestSave.current) setProfile(stored)
+        })
+        .catch(() => {})
     }
   }, [])
 
@@ -68,16 +90,16 @@ export function ProfileView() {
     return (
       <div aria-busy="true" className="space-y-4">
         <div className="h-8 w-48 animate-pulse rounded bg-surface-2" />
-        <div className="h-40 animate-pulse rounded-card bg-surface-2" />
+        <div className="h-40 animate-pulse rounded-xl bg-surface-2" />
       </div>
     )
   }
 
   return (
     <div className="space-y-8">
-      <header className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/75 px-4 py-4 backdrop-blur-md">
+      <header className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-4 py-4 backdrop-blur">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Profile</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Everything here is saved automatically to this computer. There’s no Save button to remember.
           </p>
@@ -89,7 +111,10 @@ export function ProfileView() {
         <DocumentCard
           type="master_resume"
           document={docs.master_resume}
-          onChange={(d) => setDocs((s) => ({ ...s, master_resume: d }))}
+          onChange={(d) => {
+            setDocs((s) => ({ ...s, master_resume: d }))
+            onResumeChange?.(d !== null)
+          }}
         />
         <DocumentCard
           type="base_cover_letter"
@@ -98,7 +123,14 @@ export function ProfileView() {
         />
       </section>
 
+      <ImproveResumeCard hasResume={!!docs.master_resume?.extractedText.trim()} />
+
       <ContactCard profile={profile} status={sections.contact} onSave={(patch) => persist('contact', patch)} />
+      <LetterDetailsCard
+        profile={profile}
+        status={sections.letter}
+        onSave={(patch) => persist('letter', { letterDetails: patch })}
+      />
       <LocationsCard
         cities={profile.targetCities}
         status={sections.locations}
@@ -109,32 +141,32 @@ export function ProfileView() {
         <SectionHeader
           id="disciplines-heading"
           title="Civil sub-disciplines"
-          description="Pick the areas you want internships in. Discovery searches use these."
+          description="Pick the areas you want internships in. Discovery searches use these. Not sure what each one involves? See the Sub-disciplines page."
           status={sections.disciplines}
         />
-        <fieldset>
+        <fieldset className="space-y-3">
           <legend className="sr-only">Civil sub-disciplines</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {SUB_DISCIPLINES.map((s) => (
-              <CheckboxField
-                key={s}
-                id={`sub-${s}`}
-                label={s}
-                checked={profile.subDisciplines.includes(s)}
-                onCheckedChange={(on) =>
-                  void persist('disciplines', {
-                    subDisciplines: on
-                      ? [...profile.subDisciplines, s]
-                      : profile.subDisciplines.filter((x) => x !== s)
-                  })
-                }
-              />
-            ))}
+          <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+            Show as <DisciplineStyleSwitch />
           </div>
+          <DisciplinePicker
+            selection="multi"
+            idPrefix="sub"
+            isSelected={(s) => profile.subDisciplines.includes(s)}
+            onToggle={(s, on) =>
+              void persist('disciplines', {
+                subDisciplines: on ? [...profile.subDisciplines, s] : profile.subDisciplines.filter((x) => x !== s)
+              })
+            }
+          />
         </fieldset>
       </Card>
 
-      <SkillsCard skills={profile.skills} status={sections.skills} onSave={(skills) => void persist('skills', { skills })} />
+      <ResumeSkillsCard
+        resume={docs.master_resume?.extractedText ?? null}
+        oldSkills={profile.skills}
+        onClearOld={() => void persist('skills', { skills: [] })}
+      />
     </div>
   )
 }
@@ -292,6 +324,170 @@ function ContactCard({
   )
 }
 
+// --- Cover letter details (REQ-CLG-01): standing, availability, logistics -------------
+
+function LetterDetailsCard({
+  profile,
+  status,
+  onSave
+}: {
+  profile: UserProfile
+  status: SaveState
+  onSave: (patch: Partial<LetterDetails>) => Promise<void>
+}) {
+  const d = profile.letterDetails
+  const readiness = letterReadiness(profile)
+  const id = React.useId()
+  const [text, setText] = React.useState({
+    homeLocation: d.homeLocation,
+    major: d.major,
+    gpa: d.gpa,
+    signoffName: d.signoffName,
+    availableFrom: d.availableFrom,
+    availableTo: d.availableTo
+  })
+  type TextKey = keyof typeof text
+  const saveText = (key: TextKey) => {
+    if (text[key].trim() !== d[key]) void onSave({ [key]: text[key].trim() })
+  }
+  const textInput = (key: TextKey, label: string, opts: { placeholder?: string; required?: boolean; hint?: string } = {}) => (
+    <div className="space-y-2">
+      <Label htmlFor={`${id}-${key}`}>
+        {label} {opts.required && <RequiredMark />}
+      </Label>
+      <Input
+        id={`${id}-${key}`}
+        placeholder={opts.placeholder}
+        value={text[key]}
+        aria-describedby={opts.hint ? `${id}-${key}-hint` : undefined}
+        onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))}
+        onBlur={() => saveText(key)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') saveText(key)
+        }}
+      />
+      {opts.hint && (
+        <p id={`${id}-${key}-hint`} className="text-xs text-muted-foreground">
+          {opts.hint}
+        </p>
+      )}
+    </div>
+  )
+  const select = (
+    key: 'standing' | 'graduationMonth' | 'relocation' | 'driversLicense' | 'fieldwork',
+    label: string,
+    options: readonly string[],
+    required = false
+  ) => (
+    <div className="space-y-2">
+      <Label htmlFor={`${id}-${key}`}>
+        {label} {required && <RequiredMark />}
+      </Label>
+      <SelectField
+        id={`${id}-${key}`}
+        value={d[key]}
+        placeholder="Choose…"
+        noneLabel="Not set"
+        options={options}
+        onValueChange={(v) => void onSave({ [key]: v } as Partial<LetterDetails>)}
+      />
+    </div>
+  )
+
+  return (
+    <Card aria-labelledby="letter-heading">
+      <SectionHeader
+        id="letter-heading"
+        title="Cover letter details"
+        description="Used only in cover letters: who you are, when you can work, and the practical details recruiters look for. Fields marked Required must be filled in before the app can draft a letter."
+        status={status}
+      />
+      <div className="mb-5" aria-live="polite">
+        {readiness.missing.length === 0 ? (
+          <Alert tone="success">
+            <CheckCircle2 aria-hidden="true" />
+            <span>
+              <strong>Ready for cover letters.</strong>
+              {readiness.suggested.length > 0 &&
+                ` Adding ${readiness.suggested.map((s) => s.field.toLowerCase()).join(', ')} will make them stronger.`}
+            </span>
+          </Alert>
+        ) : (
+          <Alert tone="warning">
+            <TriangleAlert aria-hidden="true" />
+            <span>
+              <strong>Needed before drafting a letter:</strong> {describeItems(readiness.missing)}.
+            </span>
+          </Alert>
+        )}
+      </div>
+
+      <div className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {textInput('major', 'Major', { required: true, placeholder: 'Civil Engineering' })}
+          {select('standing', 'Academic standing next summer', ACADEMIC_STANDINGS, true)}
+          {select('graduationMonth', 'Graduation month', MONTHS)}
+          {textInput('homeLocation', 'Home city and state', { placeholder: 'e.g. Columbus, OH' })}
+        </div>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold">
+            Full-time availability <RequiredMark />
+          </legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(['availableFrom', 'availableTo'] as const).map((key) => (
+              <div key={key} className="space-y-2">
+                <Label htmlFor={`${id}-${key}`}>{key === 'availableFrom' ? 'From' : 'To'}</Label>
+                {/* Saved when the field is left, not on every keystroke (typing a year passes
+                    through dates like 0020-06-01). */}
+                <Input
+                  id={`${id}-${key}`}
+                  type="date"
+                  value={text[key]}
+                  onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))}
+                  onBlur={() => saveText(key)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveText(key)
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {text.availableFrom && text.availableTo && text.availableFrom > text.availableTo && (
+            <p className="text-sm text-danger">The end date is before the start date.</p>
+          )}
+        </fieldset>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3">
+            {textInput('gpa', 'GPA', { placeholder: 'e.g. 3.4 or 3.4 (major 3.6)' })}
+            <CheckboxField
+              id={`${id}-mentionGpa`}
+              label="Mention my GPA in cover letters (only when it’s 3.0 or higher)"
+              checked={d.mentionGpa}
+              onCheckedChange={(on) => void onSave({ mentionGpa: on })}
+            />
+          </div>
+          {textInput('signoffName', 'Sign letters as', {
+            placeholder: profile.fullName || 'Your name',
+            hint: 'Leave blank to use your full name.'
+          })}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          {select('relocation', 'Willing to relocate', RELOCATION_OPTIONS)}
+          {select('driversLicense', 'Driver’s license', ['Yes', 'No'])}
+          {select('fieldwork', 'Comfortable with fieldwork and site visits', ['Yes', 'No'])}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function RequiredMark() {
+  return <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">Required</span>
+}
+
 // --- Target cities -----------------------------------------------------------------
 
 function LocationsCard({
@@ -393,92 +589,80 @@ function LocationsCard({
 
 // --- Skills ------------------------------------------------------------------------
 
-function SkillsCard({
-  skills,
-  status,
-  onSave
+const SKILL_GROUPS: { key: keyof ResumeSkills; label: string }[] = [
+  { key: 'software', label: 'Software' },
+  { key: 'standards', label: 'Codes and standards' },
+  { key: 'methods', label: 'Field and lab methods' },
+  { key: 'credentials', label: 'Credentials' }
+]
+
+/**
+ * REQ-SKL-01–04: the skills the Master Resume lists, read-only. The resume is the source of
+ * truth, so the old hand-picked list is gone; anything left in it that isn't on the resume is
+ * shown once, then cleared.
+ */
+function ResumeSkillsCard({
+  resume,
+  oldSkills,
+  onClearOld
 }: {
-  skills: string[]
-  status: SaveState
-  onSave: (skills: string[]) => void
+  resume: string | null
+  oldSkills: string[]
+  onClearOld: () => void
 }) {
-  const [input, setInput] = React.useState('')
-  const has = (s: string) => skills.some((x) => x.toLowerCase() === s.toLowerCase())
-
-  const addMany = (raw: string) => {
-    const parts = raw
-      .split(',')
-      .map((s) => s.trim().slice(0, 60))
-      .filter(Boolean)
-    const next = [...skills]
-    for (const p of parts) if (!next.some((x) => x.toLowerCase() === p.toLowerCase())) next.push(p)
-    if (next.length !== skills.length) onSave(next)
-    setInput('')
-  }
-
-  const suggestions = SKILL_SUGGESTIONS.filter((s) => !has(s))
+  const skills = React.useMemo(() => (resume ? resumeSkills(resume) : null), [resume])
+  const found = skills ? SKILL_GROUPS.flatMap((g) => skills[g.key]) : []
+  const lowerResume = resume?.toLowerCase() ?? ''
+  const notOnResume = resume ? oldSkills.filter((s) => !lowerResume.includes(s.toLowerCase())) : []
 
   return (
     <Card aria-labelledby="skills-heading">
       <SectionHeader
         id="skills-heading"
-        title="Technical software & skills"
-        description="List only what you can genuinely use; CivilIntern never adds skills you haven’t listed or that aren’t on your resume. Skills save as soon as you add them."
-        status={status}
-        pending={input.trim() ? 'Not added yet, press Add' : undefined}
+        title="Skills on your resume"
+        description="Read from your Master Resume, which is the source of truth for every letter and check. To change these, update your resume and upload it again."
+        status={IDLE}
       />
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          addMany(input)
-        }}
-      >
-        <div className="min-w-56 flex-1 space-y-2">
-          <Label htmlFor="skill-input">Add a skill</Label>
-          <Input
-            id="skill-input"
-            placeholder="e.g. Civil 3D, HEC-RAS (comma-separated)"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </div>
-        <Button type="submit" variant="secondary" disabled={!input.trim()}>
-          <Plus aria-hidden="true" /> Add
-        </Button>
-      </form>
-
-      {skills.length > 0 ? (
-        <ul aria-label="Your skills" className="mt-5 flex flex-wrap gap-2">
-          {skills.map((s) => (
-            <Chip key={s} label={s} removeLabel={`Remove ${s}`} onRemove={() => onSave(skills.filter((x) => x !== s))} />
-          ))}
-        </ul>
+      {!resume ? (
+        <p className="text-sm text-muted-foreground">Upload your Master Resume to see the skills it lists.</p>
+      ) : found.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          We didn’t find any skills we recognize. Check that your resume has a skills section with software names.
+        </p>
       ) : (
-        <p className="mt-5 text-sm text-muted-foreground">No skills yet.</p>
-      )}
-
-      {suggestions.length > 0 && (
-        <div className="mt-6 space-y-2">
-          <h3 id="skill-suggestions" className="text-sm font-medium">
-            Common civil engineering software
-          </h3>
-          <ul aria-labelledby="skill-suggestions" className="flex flex-wrap gap-2">
-            {suggestions.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  onClick={() => addMany(s)}
-                  aria-label={`Add ${s}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-3 py-1 text-xs text-foreground hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <Plus aria-hidden="true" className="size-3" />
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-4">
+          {SKILL_GROUPS.filter((g) => skills && skills[g.key].length > 0).map((g) => (
+            <div key={g.key} className="space-y-2">
+              <h3 id={`skills-${g.key}`} className="text-sm font-medium">
+                {g.label}
+              </h3>
+              <ul aria-labelledby={`skills-${g.key}`} className="flex flex-wrap gap-2">
+                {skills?.[g.key].map((s) => (
+                  <li key={s} className="rounded-full bg-primary-soft px-3 py-1 text-sm text-primary-soft-foreground">
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">
+            Only names CivilIntern recognizes are listed. Something missing? It still counts in your letters if it’s on your resume.
+          </p>
         </div>
+      )}
+      {notOnResume.length > 0 && (
+        <Alert tone="warning" className="mt-4">
+          <TriangleAlert aria-hidden="true" />
+          <div className="flex-1 space-y-2">
+            <p>
+              <strong>Not on your resume:</strong> {notOnResume.join(', ')}. You added these to your skills list before. Skills
+              now come from your resume, so add them there if they’re real.
+            </p>
+            <Button size="sm" variant="secondary" onClick={onClearOld}>
+              Got it
+            </Button>
+          </div>
+        </Alert>
       )}
     </Card>
   )
@@ -503,7 +687,7 @@ function Chip({
         type="button"
         onClick={onRemove}
         aria-label={removeLabel}
-        className="rounded-full p-1 transition-colors duration-200 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+        className="rounded-full p-1 hover:bg-background/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       >
         <X aria-hidden="true" className="size-3.5" />
       </button>

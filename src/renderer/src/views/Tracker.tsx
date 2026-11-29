@@ -9,6 +9,7 @@ import { ensureLoaded, updateOpportunity, useDiscoverState } from '@/lib/discove
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, Input, Label } from '@/components/ui/primitives'
 import { SelectField, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/radix'
+import { StarsDisplay } from '@/components/Stars'
 import { DeadlineBadge, formatDeadline, ListingBadge, MatchBadge, SkeletonCards, StatusSelect } from '@/components/research'
 import { OpportunityDetail } from '@/views/OpportunityDetail'
 
@@ -85,7 +86,7 @@ export function TrackerView({
     return (
       <OpportunityDetail
         id={openId}
-        backLabel="Back to Tracker"
+        backLabel="Back to My Applications"
         onBack={() => setOpenId(null)}
         onGoToProfile={() => onNavigate('profile')}
         onWriteLetter={() => onWriteLetter(openId)}
@@ -104,7 +105,7 @@ export function TrackerView({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Application Tracker</h1>
+          <h1 className="text-[2rem] leading-tight font-bold tracking-tight">My Applications</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Every saved opportunity, by stage. Status changes save immediately.
           </p>
@@ -121,9 +122,9 @@ export function TrackerView({
 
       {opportunities && opportunities.length === 0 && (
         <Card className="flex flex-col items-start gap-3">
-          <p className="text-sm text-muted-foreground">Nothing to track yet. Save postings or firms in Discover first.</p>
+          <p className="text-sm text-muted-foreground">Nothing to track yet. Save postings or firms in Find Internships first.</p>
           <Button size="sm" onClick={() => onNavigate('discover')}>
-            <Search aria-hidden="true" /> Go to Discover
+            <Search aria-hidden="true" /> Go to Find Internships
           </Button>
         </Card>
       )}
@@ -131,7 +132,7 @@ export function TrackerView({
       {opportunities && opportunities.length > 0 && (
         <Tabs value={mode} onValueChange={(v) => changeMode(v as Mode)}>
           <div className="space-y-4">
-            <TabsList aria-label="Tracker view">
+            <TabsList aria-label="Applications view">
               <TabsTrigger value="board">
                 <KanbanSquare aria-hidden="true" className="size-4" /> Board
               </TabsTrigger>
@@ -263,8 +264,8 @@ function Board({
               if (opp) void onMove(opp, status)
             }}
             className={cn(
-              'flex w-72 shrink-0 flex-col rounded-card border border-border bg-surface p-3 backdrop-blur-md transition-colors duration-200',
-              dragOver === status && 'border-primary bg-primary-soft'
+              'flex w-72 shrink-0 flex-col rounded-xl border border-border bg-surface/60 p-3 transition-colors',
+              dragOver === status && 'border-primary bg-primary-soft/40'
             )}
           >
             <h2 id={`col-${status}`} className="mb-3 flex items-center justify-between px-1 text-sm font-semibold">
@@ -272,7 +273,7 @@ function Board({
               <Badge>{cards.length}</Badge>
             </h2>
             {cards.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+              <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
                 Nothing here
               </p>
             ) : (
@@ -285,11 +286,12 @@ function Board({
                       e.dataTransfer.setData('text/plain', o.id)
                       e.dataTransfer.effectAllowed = 'move'
                     }}
-                    className="cursor-grab space-y-2 rounded-xl border border-border bg-surface-2 p-3 transition-colors duration-200 hover:bg-surface-hover active:cursor-grabbing"
+                    className="cursor-grab space-y-2 rounded-lg border border-border bg-background p-3 shadow-sm active:cursor-grabbing"
                   >
                     <div className="flex flex-wrap gap-1.5">
                       <DeadlineBadge deadline={o.deadline} status={o.status} />
                       {o.fitCheck && <MatchBadge level={o.fitCheck.matchLevel} />}
+                      <StarsDisplay value={o.stars} byStudent={o.starsByStudent} />
                     </div>
                     <button
                       type="button"
@@ -391,10 +393,10 @@ function TrackerTable({
   }
 
   return (
-    <div className="mt-2 overflow-x-auto rounded-card border border-border bg-surface backdrop-blur-md">
+    <div className="mt-2 overflow-x-auto rounded-xl border border-border">
       <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
         <caption className="sr-only">Saved opportunities. Column headers sort the table.</caption>
-        <thead className="bg-surface-2">
+        <thead className="bg-surface-2/60">
           <tr>
             {COLUMNS.map((c) => {
               const active = sort.key === c.key
@@ -445,8 +447,9 @@ function TrackerTable({
               <td className="px-3 py-2">{o.subDiscipline ?? <span className="text-muted-foreground">—</span>}</td>
               <td className="space-y-1 px-3 py-2">
                 {o.deadline ? formatDeadline(o.deadline) : <span className="text-muted-foreground">—</span>}
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <DeadlineBadge deadline={o.deadline} status={o.status} />
+                  <StarsDisplay value={o.stars} byStudent={o.starsByStudent} />
                 </div>
               </td>
               <td className="px-3 py-2 text-muted-foreground">{formatUpdated(o.updatedAt)}</td>
