@@ -26,7 +26,9 @@
 - **Firm dossiers.** Office locations, specialties, the software they use, and real projects, each with a source link. If no project can be verified, it says so instead of guessing.
 - **Listing requirements.** The required and preferred qualifications for each posting, pulled from the posting itself.
 - **Fit check.** Compares your resume with a posting: a Strong, Moderate or Stretch match, your matching strengths, missing keywords, and what to emphasize.
-- **Cover letter workshop.** Generates a rough first draft from your resume, then suggests edits by category (Firm-Specific, Technical Fit, Clarity, Tone) that you accept or dismiss. Export to Word (`.docx`) or PDF.
+- **Cover letter workshop.** Drafts a four-section letter from your resume, checks it against your resume, and revises it up to twice before you see it. Live quality checks, a scorecard you can rescore, suggested edits you accept or dismiss, and a banned-phrase list you control. Export to Word (`.docx`) or PDF.
+- **Improve my resume.** Pick a sub-discipline and get an honest to-do list based on your top-starred postings. You edit your own file; the app only suggests reordering, emphasis, wording or cuts.
+- **Tailoring tips and stars.** A short checklist of resume changes for one posting, star ratings set by the fit check (change them anytime), and a record of which resume you sent.
 - **My Applications.** A Kanban board or sortable table with deadline warnings, filters, and notes.
 - **Sub-disciplines guide.** Not sure what Geotechnical or Site Civil actually involves? A page for each field explains the work, what interns do, the software you'll use, and who hires.
 - **Live search progress.** See each step of a search as it happens: searching, reading results, checking links, finding employer pages.
@@ -98,7 +100,7 @@ Everything stays on your computer. There's no CivilIntern server or account.
   - Windows: `%APPDATA%\CivilIntern\civilintern.sqlite`
   - macOS: `~/Library/Application Support/CivilIntern/civilintern.sqlite`
 - API keys are encrypted with your operating system's secure storage and never leave your machine except in requests to the provider you chose.
-- Your resume and job details are sent only to your chosen AI provider when you run a search, dossier, fit check, or cover letter action.
+- Your resume and job details are sent only to your chosen AI provider when you run a search, dossier, fit check, requirements lookup, cover letter action, Improve my resume, or tailoring tips.
 - A small diagnostics log of failed AI calls is kept in the `logs` folder next to the database. It never contains keys, prompts or resume text.
 
 ## Build from source
